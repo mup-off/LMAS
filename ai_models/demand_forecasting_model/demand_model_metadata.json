@@ -1,0 +1,24 @@
+{
+    "model_name": "Random Forest Regressor",
+    "target": "actual_demand_next_7_days",
+    "forecast_horizon_days": 7,
+    "features": [
+        "product_id",
+        "product_category",
+        "promotion_flag",
+        "actual_demand_qty",
+        "lag_1",
+        "lag_7",
+        "mean_7",
+        "mean_14",
+        "day_of_week",
+        "month",
+        "day_of_year"
+    ],
+    "mae": 63.413702761790056,
+    "rmse": 78.262013559423,
+    "wape_percent": 27.04855588711902,
+    "baseline_mae": 92.91225772655841,
+    "baseline_rmse": 114.48959660945947,
+    "baseline_wape_percent": 39.63090446170123
+}

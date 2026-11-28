@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/*
+ * Colour roles (one fixed palette). Components use these names, never raw hex values.
+ *
+ *   paper / panel / field   page background, cards, form inputs
+ *   ink / muted / line      main text, secondary text, borders
+ *   accent (+soft, +ink)    cobalt highlight, its tint, and text drawn on it
+ *   chrome (+ink)           petrol sidebar and login side panel
+ *   strong (+ink)           primary buttons and active chips
+ *   high / medium / low     risk levels (+soft tints); used only for risk
+ */
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, sans-serif;
+  --font-sans: "Figtree", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-paper: #eef2f1;
+  --color-panel: #ffffff;
+  --color-field: #f6f8f8;
+  --color-ink: #11262a;
+  --color-muted: #63767a;
+  --color-line: #dfe6e5;
+  --color-accent: #4d6bff;
+  --color-accent-soft: #e6eaff;
+  --color-accent-ink: #ffffff;
+  --color-chrome: #0f2a2e;
+  --color-chrome-ink: #e9f1ef;
+  --color-strong: #11262a;
+  --color-strong-ink: #ffffff;
+  --color-high: #e0344f;
+  --color-high-soft: #fde6ea;
+  --color-medium: #e09400;
+  --color-medium-soft: #fff1d6;
+  --color-low: #16996a;
+  --color-low-soft: #dcf4ea;
+
+  --shadow-card: 0 1px 2px rgb(17 38 42 / 0.04), 0 8px 24px -12px rgb(17 38 42 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(17 38 42 / 0.06), 0 18px 40px -18px rgb(17 38 42 / 0.28);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* soft cobalt glow in the top corner, fixed while scrolling */
+  background-image:
+    radial-gradient(900px 420px at 100% -10%, rgb(77 107 255 / 0.10), transparent 70%),
+    radial-gradient(700px 380px at 0% 110%, rgb(22 153 106 / 0.06), transparent 70%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+/* dotted texture used on the petrol panels */
+.dots {
+  background-image: radial-gradient(rgb(233 241 239 / 0.09) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}

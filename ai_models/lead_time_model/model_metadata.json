@@ -1,0 +1,50 @@
+{
+    "model_name": "Supplier Lead-Time Prediction",
+    "algorithm": "RandomForestRegressor",
+    "target": "actual_supplier_lead_time_days",
+    "features": [
+        "supplier_id",
+        "expected_supplier_lead_time_days",
+        "product_id",
+        "product_category",
+        "promotion_flag",
+        "order_month",
+        "order_day_of_week"
+    ],
+    "numeric_features": [
+        "expected_supplier_lead_time_days",
+        "promotion_flag",
+        "order_month",
+        "order_day_of_week"
+    ],
+    "categorical_features": [
+        "supplier_id",
+        "product_id",
+        "product_category"
+    ],
+    "training_records": 2263,
+    "testing_records": 576,
+    "last_training_date": "2026-06-15",
+    "first_testing_date": "2026-06-16",
+    "metrics": [
+        {
+            "Model": "Expected lead time",
+            "MAE_days": 1.5190972222222223,
+            "RMSE_days": 2.0288714706566418,
+            "R2": 0.6761536511607117
+        },
+        {
+            "Model": "Random Forest",
+            "MAE_days": 1.6602342965956602,
+            "RMSE_days": 2.1361274263894354,
+            "R2": 0.6410084330947965
+        },
+        {
+            "Model": "Historical supplier median",
+            "MAE_days": 2.6909722222222223,
+            "RMSE_days": 3.492054473292827,
+            "R2": 0.04061714287340312
+        }
+    ],
+    "data_type": "synthetic"
+}

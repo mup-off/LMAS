@@ -1,0 +1,32 @@
+{
+    "model_name": "Inventory Risk Classification Model",
+    "algorithm": "Random Forest Classifier",
+    "target": "stockout_risk_label",
+    "classes": [
+        "High",
+        "Medium",
+        "Low"
+    ],
+    "features": [
+        "closing_stock",
+        "predicted_demand_next_7_days",
+        "expected_supplier_lead_time_days",
+        "safety_stock_estimate",
+        "days_of_stock_cover",
+        "supplier_id",
+        "product_category",
+        "promotion_flag"
+    ],
+    "validation_method": "GroupShuffleSplit by product_id",
+    "validation_accuracy": 0.99575,
+    "high_risk_precision": 0.99,
+    "high_risk_recall": 0.94,
+    "high_risk_f1": 0.97,
+    "test_records": 4000,
+    "dataset_type": "Synthetic",
+    "limitations": [
+        "Validated using synthetic data only",
+        "Requires evaluation using real operational data"
+    ],
+    "saved_at": "2026-11-23T10:04:20.311431"
+}

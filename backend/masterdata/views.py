@@ -1,0 +1,57 @@
+from rest_framework import viewsets
+
+from accounts.permissions import AdminWrite
+from system.audit import AuditedViewSetMixin
+
+from .models import Customer, Location, Product, Supplier, SupplierProduct, Warehouse
+from .serializers import (
+    CustomerSerializer, LocationSerializer, ProductSerializer, SupplierProductSerializer,
+    SupplierSerializer, WarehouseSerializer,
+)
+
+
+class MasterDataViewSet(AuditedViewSetMixin, viewsets.ModelViewSet):
+    """Everyone can read master data; only the Admin can change it (changes are audited)."""
+
+    permission_classes = [AdminWrite]
+
+
+class ProductViewSet(MasterDataViewSet):
+    queryset = Product.objects.all()
+    serializer_class = ProductSerializer
+    filterset_fields = ["category", "abc_class", "is_active"]
+    search_fields = ["sku", "name", "category"]
+    ordering_fields = ["sku", "name", "unit_cost"]
+
+
+class SupplierViewSet(MasterDataViewSet):
+    queryset = Supplier.objects.all()
+    serializer_class = SupplierSerializer
+    filterset_fields = ["is_active"]
+    search_fields = ["code", "name"]
+
+
+class SupplierProductViewSet(MasterDataViewSet):
+    queryset = SupplierProduct.objects.select_related("supplier", "product")
+    serializer_class = SupplierProductSerializer
+    filterset_fields = ["supplier", "product", "is_preferred"]
+
+
+class WarehouseViewSet(MasterDataViewSet):
+    queryset = Warehouse.objects.all()
+    serializer_class = WarehouseSerializer
+    search_fields = ["code", "name"]
+
+
+class LocationViewSet(MasterDataViewSet):
+    queryset = Location.objects.select_related("warehouse")
+    serializer_class = LocationSerializer
+    filterset_fields = ["warehouse", "kind", "zone", "is_active"]
+    search_fields = ["code"]
+
+
+class CustomerViewSet(MasterDataViewSet):
+    queryset = Customer.objects.all()
+    serializer_class = CustomerSerializer
+    filterset_fields = ["is_active"]
+    search_fields = ["code", "name"]
