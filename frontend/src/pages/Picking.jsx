@@ -89,7 +89,7 @@ export function PickListScreen() {
       <PageHeader code={`${p.so_number} · ${p.customer_name} · ${p.method}`} title={`Pick ${p.number}`}
                   actions={<Pill tone={PRIORITY_TONE[p.priority]} className="px-3.5 py-1.5 text-sm">{p.priority.toLowerCase()} priority</Pill>} />
 
-      <div className="grid gap-5 xl:grid-cols-[420px_1fr]">
+      <div className="grid gap-5 xl:grid-cols-[420px_minmax(0,1fr)]">
         <div className="space-y-5">
           {canPick && next && (
             <Panel code="NEXT" title="Go to">

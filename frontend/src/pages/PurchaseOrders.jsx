@@ -7,7 +7,7 @@ import { api, apiAll } from "../api";
 import { useAuth } from "../auth";
 import LinesEditor, { money } from "../components/LinesEditor";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
+  Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
@@ -43,7 +43,7 @@ export default function PurchaseOrders() {
           : "Orders on their way. Record each delivery when it arrives, then inspect it to put the accepted goods into stock."}
         actions={isManager && <Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New purchase order</Button>} />
 
-      <div className={cx("grid gap-5", creating && "xl:grid-cols-[1fr_520px]")}>
+      <div className={cx("grid gap-5", creating && "2xl:grid-cols-[minmax(0,1fr)_520px]")}>
         <Panel title="Orders" actions={
           <Segmented value={tab} onChange={setTab} options={[
             ...(isManager ? [["", "All"], ["DRAFT", "Draft"]] : []),
@@ -73,8 +73,8 @@ export default function PurchaseOrders() {
               ]} />
           )}
         </Panel>
-        {creating && <NewPurchaseOrder onClose={() => setCreating(false)}
-                                       onCreated={(po) => navigate(`/purchase-orders/${po.id}`)} />}
+        {creating && <SidePanel><NewPurchaseOrder onClose={() => setCreating(false)}
+                                       onCreated={(po) => navigate(`/purchase-orders/${po.id}`)} /></SidePanel>}
       </div>
     </>
   );
@@ -226,7 +226,7 @@ export function PurchaseOrderDetail() {
       <ErrorNote error={error} />
       <Steps po={p} receipts={allReceipts} />
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
           {keeper && open && !arrived && <ArrivalForm po={p} onDone={reload} />}
           {keeper && arrived && <InspectionForm receipt={arrived} onDone={(r) => { setJustAccepted(r); reload(); }} />}

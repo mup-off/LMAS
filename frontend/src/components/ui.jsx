@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 export const RISK_STYLES = {
   High: { text: "text-high", bg: "bg-high-soft", dot: "bg-high", hex: "var(--color-high)" },
@@ -35,7 +36,7 @@ export function PageHeader({ code, title, subtitle, actions }) {
 
 export function Panel({ title, code, children, className, actions, style }) {
   return (
-    <section className={cx("rise rounded-3xl bg-panel shadow-card ring-1 ring-line/60", className)} style={style}>
+    <section className={cx("rise min-w-0 rounded-3xl bg-panel shadow-card ring-1 ring-line/60", className)} style={style}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
@@ -221,3 +222,15 @@ export function Pill({ tone = "muted", children, className }) {
 }
 
 export const PRIORITY_TONE = { HIGH: "high", NORMAL: "muted", LOW: "muted" };
+
+/**
+ * Wrapper for a create/edit form shown next to a list. On normal screens it appears above the list
+ * and scrolls into view when opened; on very wide screens (2xl) it sits beside the list.
+ */
+export function SidePanel({ children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+  return <div ref={ref} className="order-first min-w-0 scroll-mt-4 2xl:order-none">{children}</div>;
+}

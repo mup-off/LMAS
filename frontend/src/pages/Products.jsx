@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, apiAll } from "../api";
 import { money } from "../components/LinesEditor";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Stat, Table, cx, fmt, inputClass,
+  Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Pill, Segmented, Stat, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
@@ -56,7 +56,7 @@ export default function Products() {
         <Stat label="Categories" value={categories.length} delay={180} note={categories.join(", ")} />
       </div>
 
-      <div className={cx("grid gap-5", current && "xl:grid-cols-[1fr_480px]")}>
+      <div className={cx("grid gap-5", current && "2xl:grid-cols-[minmax(0,1fr)_480px]")}>
         <Panel title="Catalogue" actions={
           <div className="flex flex-wrap items-center gap-2">
             <input className={cx(inputClass, "w-48 py-1.5")} placeholder="Search SKU or name…" value={filters.q}
@@ -93,13 +93,13 @@ export default function Products() {
         </Panel>
 
         {current && (
-          <div className="space-y-5">
+          <SidePanel key={selected}><div className="space-y-5">
             <ProductForm key={selected} product={current} categories={categories}
                          trainedCategories={known.data?.categories || []}
                          onClose={() => setSelected(null)}
                          onSaved={(p) => { products.reload(); setSelected(p.id); }} />
             {current.id && <SupplierLinks product={current} onChange={products.reload} />}
-          </div>
+          </div></SidePanel>
         )}
       </div>
     </>

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Segmented, Table, cx, inputClass,
+  Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Segmented, Table, cx, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
@@ -47,7 +47,7 @@ export default function Users() {
                   actions={<Button variant="accent" onClick={() => setEditing({})}><Plus className="size-4" />New user</Button>} />
       <ErrorNote error={error} />
 
-      <div className={cx("grid gap-5", editing && "xl:grid-cols-[1fr_400px]")}>
+      <div className={cx("grid gap-5", editing && "2xl:grid-cols-[minmax(0,1fr)_400px]")}>
         <Panel title="Accounts" actions={<Segmented value={active} onChange={setActive}
                                                     options={[["true", "Active"], ["false", "Deactivated"]]} />}>
           {list.loading ? <Loading /> : (
@@ -86,8 +86,8 @@ export default function Users() {
           )}
         </Panel>
 
-        {editing && <UserForm key={editing.id || "new"} user={editing}
-                              onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload(); }} />}
+        {editing && <SidePanel key={editing.id || "new"}><UserForm user={editing}
+                              onClose={() => setEditing(null)} onSaved={() => { setEditing(null); list.reload(); }} /></SidePanel>}
       </div>
     </>
   );

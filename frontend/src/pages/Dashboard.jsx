@@ -87,7 +87,7 @@ export default function Dashboard() {
                   note={alerts.data ? `${alerts.data.CRITICAL} critical` : null} />
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+          <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
             <Panel code="M3" title="Stockout risk mix" style={{ animationDelay: "80ms" }}>
               <RiskRing high={stats.high} medium={stats.medium} low={stats.low} />
             </Panel>

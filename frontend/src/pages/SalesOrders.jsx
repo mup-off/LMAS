@@ -5,7 +5,7 @@ import { api, apiAll } from "../api";
 import { useAuth } from "../auth";
 import LinesEditor from "../components/LinesEditor";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, PRIORITY_TONE, Segmented, Table, cx, fmt, inputClass,
+  Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Pill, PRIORITY_TONE, Segmented, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
@@ -28,7 +28,7 @@ export default function SalesOrders() {
       <PageHeader code="Outbound" title="Sales orders"
         subtitle="Customer orders. Allocating an order reserves stock first-expiry-first-out and creates a pick list for the warehouse."
         actions={<Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New sales order</Button>} />
-      <div className={cx("grid gap-5", creating && "xl:grid-cols-[1fr_500px]")}>
+      <div className={cx("grid gap-5", creating && "2xl:grid-cols-[minmax(0,1fr)_500px]")}>
         <Panel title="Orders" actions={<Segmented value={status} onChange={setStatus} options={[
           ["", "All"], ["DRAFT", "Draft"], ["ALLOCATED", "Picking"], ["PICKED", "Ready"], ["SHIPPED", "Shipped"], ["DELIVERED", "Delivered"],
         ]} />}>
@@ -47,7 +47,7 @@ export default function SalesOrders() {
               ]} />
           )}
         </Panel>
-        {creating && <NewSalesOrder onClose={() => setCreating(false)} onCreated={(so) => navigate(`/sales-orders/${so.id}`)} />}
+        {creating && <SidePanel><NewSalesOrder onClose={() => setCreating(false)} onCreated={(so) => navigate(`/sales-orders/${so.id}`)} /></SidePanel>}
       </div>
     </>
   );
@@ -160,7 +160,7 @@ export function SalesOrderDetail() {
         </>} />
       <ErrorNote error={error} />
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           <Panel title="Lines">
             <Table rows={o.lines} columns={[

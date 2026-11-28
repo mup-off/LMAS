@@ -92,7 +92,7 @@ export default function Layout() {
   const initials = (user?.first_name?.[0] || user?.username?.[0] || "?").toUpperCase();
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[252px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[252px_minmax(0,1fr)]">
       {/* mobile top bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between bg-chrome px-4 py-3 text-chrome-ink md:hidden">
         <Brand />

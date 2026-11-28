@@ -42,7 +42,7 @@ export default function Trace() {
       {t && (
         <div className="space-y-5">
           <Journey trace={t} />
-          <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
+          <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
             <Panel title={t.lot.lot_number} actions={
               <Link to={`/labels?lots=${t.lot.id}`} target="_blank"><Button variant="ghost" className="px-3 py-1.5"><Printer className="size-3.5" />Label</Button></Link>
             }>
@@ -93,7 +93,7 @@ function Journey({ trace }) {
   const o = trace.origin || {};
   const onHand = trace.current_stock.reduce((s, x) => s + x.quantity, 0);
   return (
-    <div className="rise grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1.3fr]">
+    <div className="rise grid items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.3fr)]">
       <Stage icon={Factory} label="Supplier">
         <div className="font-semibold">{o.supplier || "Unknown"}</div>
         {o.po_number ? (

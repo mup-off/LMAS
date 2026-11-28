@@ -30,7 +30,7 @@ export default function Adjustments() {
           ? `Adjustments of up to ${threshold} units are applied at once. Larger ones wait for a Manager's approval.`
           : "Stock count corrections with a reason code."} />
 
-      <div className={cx("grid gap-5", canRequest && "xl:grid-cols-[380px_1fr]")}>
+      <div className={cx("grid gap-5", canRequest && "xl:grid-cols-[380px_minmax(0,1fr)]")}>
         {canRequest && <RequestForm onDone={list.reload} />}
 
         <Panel title={isManager ? "Requests" : "My requests"}

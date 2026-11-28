@@ -35,7 +35,7 @@ export default function Login() {
   }
 
   return (
-    <div className="grid min-h-screen gap-3 p-3 md:grid-cols-[1.1fr_1fr]">
+    <div className="grid min-h-screen gap-3 p-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="dots relative hidden overflow-hidden rounded-[32px] bg-chrome p-12 text-chrome-ink md:flex md:flex-col">
         <div className="pointer-events-none absolute -top-32 -right-24 size-96 rounded-full bg-accent/30 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-24 size-96 rounded-full bg-low/20 blur-3xl" />
