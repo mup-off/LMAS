@@ -1,20 +1,26 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Prefetch
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.models import User
 from accounts.permissions import HasRole
+from masterdata.models import Supplier
 from system import audit
 
 from . import services
-from .models import GoodsReceipt, POLine, PurchaseOrder
-from .serializers import GoodsReceiptSerializer, PurchaseOrderSerializer, ReceiveSerializer
+from .models import GoodsReceipt, POLine, PurchaseOrder, ReceiptLine
+from .serializers import (
+    ArrivalSerializer, CloseSerializer, GoodsReceiptSerializer, InspectSerializer, PurchaseOrderSerializer,
+)
 
 Role = User.Role
 CanSeeInbound = HasRole.of(Role.MANAGER, Role.STOREKEEPER)
+WarehouseStaff = HasRole.of(Role.STOREKEEPER)
+Managers = HasRole.of(Role.MANAGER)
 
 
 class ManagerWritesInboundRead(HasRole):
@@ -31,6 +37,8 @@ def _error(exc):
 
 
 class PurchaseOrderViewSet(viewsets.ModelViewSet):
+    """Purchase orders. Managers create, approve, cancel and close short; Storekeepers record arrivals."""
+
     serializer_class = PurchaseOrderSerializer
     permission_classes = [ManagerWritesInboundRead]
     filterset_fields = ["status", "supplier"]
@@ -38,11 +46,14 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     def get_queryset(self):
-        qs = PurchaseOrder.objects.select_related("supplier", "warehouse", "created_by", "approved_by").prefetch_related(
-            Prefetch("lines", queryset=POLine.objects.select_related("product")))
+        qs = PurchaseOrder.objects.select_related(
+            "supplier", "warehouse", "created_by", "approved_by", "closed_by").prefetch_related(
+            Prefetch("lines", queryset=POLine.objects.select_related("product")), "receipts")
         # Storekeepers only need orders that are (or were) on their way.
         if not self.request.user.has_role(Role.MANAGER):
             qs = qs.exclude(status__in=[PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.CANCELLED])
+        if self.request.query_params.get("awaiting_inspection") == "true":
+            qs = qs.filter(receipts__status=GoodsReceipt.Status.ARRIVED)
         return qs.distinct()
 
     def perform_create(self, serializer):
@@ -53,43 +64,80 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
         serializer.save()
         audit.log(self.request, audit.Action.UPDATE, serializer.instance)
 
-    @action(detail=True, methods=["post"])
-    def approve(self, request, pk=None):
+    def _run(self, request, fn, action_name, **kwargs):
         try:
-            po = services.approve(self.get_object(), request.user)
+            po = fn(self.get_object(), request.user, **kwargs)
         except DjangoValidationError as exc:
             return _error(exc)
-        audit.log(request, audit.Action.APPROVE, po)
-        return Response(self.get_serializer(po).data)
+        audit.log(request, action_name, po, {"status": {"to": po.status}, **({"reason": kwargs["reason"]}
+                                                                              if kwargs.get("reason") else {})})
+        return Response(self.get_serializer(self.get_queryset().get(pk=po.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self._run(request, services.approve, audit.Action.APPROVE)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        try:
-            po = services.cancel(self.get_object(), request.user)
-        except DjangoValidationError as exc:
-            return _error(exc)
-        audit.log(request, audit.Action.UPDATE, po, {"status": {"to": "CANCELLED"}})
-        return Response(self.get_serializer(po).data)
+        return self._run(request, services.cancel, audit.Action.UPDATE)
 
-    @extend_schema(request=ReceiveSerializer, responses=GoodsReceiptSerializer)
-    @action(detail=True, methods=["post"], permission_classes=[HasRole.of(Role.STOREKEEPER)])
-    def receive(self, request, pk=None):
-        """Storekeeper receives goods (partial receipts allowed). Creates lots and RECEIVE movements."""
-        body = ReceiveSerializer(data=request.data)
+    @extend_schema(request=CloseSerializer, responses=PurchaseOrderSerializer)
+    @action(detail=True, methods=["post"], url_path="close-short")
+    def close_short(self, request, pk=None):
+        """Manager accepts that the outstanding (missing or rejected) quantity will not arrive."""
+        body = CloseSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._run(request, services.close_short, audit.Action.UPDATE, reason=body.validated_data["reason"])
+
+    @extend_schema(request=ArrivalSerializer, responses=GoodsReceiptSerializer)
+    @action(detail=True, methods=["post"], permission_classes=[WarehouseStaff])
+    def arrive(self, request, pk=None):
+        """Step 1: record that the delivery arrived (actual date). Stock does not change until inspection."""
+        body = ArrivalSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         try:
-            receipt = services.receive(self.get_object(), request.user, body.validated_data["lines"],
-                                       body.validated_data["delivery_note"])
+            receipt = services.record_arrival(self.get_object(), request.user, **body.validated_data)
         except DjangoValidationError as exc:
             return _error(exc)
-        audit.log(request, audit.Action.CREATE, receipt)
+        audit.log(request, audit.Action.CREATE, receipt, {"arrival_date": str(receipt.arrival_date)})
         return Response(GoodsReceiptSerializer(receipt).data, status=201)
 
 
 class GoodsReceiptViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = GoodsReceipt.objects.select_related(
-        "purchase_order__supplier", "location__warehouse", "received_by").prefetch_related(
-        "lines__po_line__product", "lines__lot")
+    """Deliveries. Storekeepers inspect arrived deliveries; accepted units go into stock."""
+
     serializer_class = GoodsReceiptSerializer
     permission_classes = [CanSeeInbound]
-    filterset_fields = ["purchase_order"]
+    filterset_fields = ["purchase_order", "status", "purchase_order__supplier"]
+
+    def get_queryset(self):
+        return GoodsReceipt.objects.select_related(
+            "purchase_order__supplier", "location__warehouse", "received_by", "inspected_by").prefetch_related(
+            Prefetch("lines", queryset=ReceiptLine.objects.select_related("po_line__product", "lot")))
+
+    @extend_schema(request=InspectSerializer, responses=GoodsReceiptSerializer)
+    @action(detail=True, methods=["post"], permission_classes=[WarehouseStaff])
+    def inspect(self, request, pk=None):
+        """Step 2: confirm counted, rejected and accepted quantities; accepted units are added to stock."""
+        body = InspectSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            receipt = services.inspect(self.get_object(), request.user, body.validated_data["lines"],
+                                       body.validated_data["notes"])
+        except DjangoValidationError as exc:
+            return _error(exc)
+        receipt = self.get_queryset().get(pk=receipt.pk)
+        audit.log(request, audit.Action.APPROVE, receipt, services.receipt_summary(receipt))
+        return Response(self.get_serializer(receipt).data)
+
+
+class SupplierPerformanceView(APIView):
+    """On-time rate, average delay, lead time, fill rate and rejection rate per supplier."""
+
+    permission_classes = [Managers]
+
+    @extend_schema(parameters=[OpenApiParameter("supplier", int)], responses=dict)
+    def get(self, request):
+        supplier = request.query_params.get("supplier")
+        supplier = Supplier.objects.filter(pk=supplier).first() if supplier else None
+        return Response(services.supplier_performance(supplier))

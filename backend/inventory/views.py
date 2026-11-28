@@ -80,8 +80,10 @@ def _lot_origin(lot):
     po = rl.receipt.purchase_order
     return {
         "supplier": po.supplier.name, "supplier_code": po.supplier.code, "po_number": po.number,
-        "order_date": po.order_date, "receipt_number": rl.receipt.number, "received_at": rl.receipt.received_at,
-        "received_by": rl.receipt.received_by.username, "quantity": rl.quantity,
+        "order_date": po.order_date, "expected_date": rl.receipt.expected_date,
+        "receipt_number": rl.receipt.number, "received_at": rl.receipt.arrival_date,
+        "received_by": rl.receipt.received_by.username, "quantity": rl.quantity_accepted,
+        "quantity_rejected": rl.quantity_rejected, "delay_days": rl.receipt.delay_days,
         "lead_time_days": rl.receipt.lead_time_days,
     }
 

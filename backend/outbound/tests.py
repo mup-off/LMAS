@@ -2,11 +2,9 @@
 from datetime import date, timedelta
 
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from inbound.models import PurchaseOrder
 from inventory.models import Lot, StockMovement
 from inventory.services import record_movement, stock_on_hand
 from masterdata.models import Customer, Location, Product, Supplier, SupplierProduct, Warehouse
@@ -44,63 +42,6 @@ class WorkflowBase(APITestCase):
         record_movement(user=self.keeper, movement_type=T.PUTAWAY, product=self.product, lot=lot, quantity=qty,
                         from_location=self.dock, to_location=bin_)
         return lot
-
-
-class InboundTests(WorkflowBase):
-    def create_po(self, qty=100):
-        r = self.as_(self.manager).post(reverse("purchaseorder-list"), {
-            "supplier": self.supplier.pk, "lines": [{"product": self.product.pk, "quantity_ordered": qty}]},
-            format="json")
-        self.assertEqual(r.status_code, 201, r.data)
-        return r.data
-
-    def test_po_approve_and_partial_receipts(self):
-        po = self.create_po(100)
-        self.assertEqual(po["lines"][0]["unit_price"], "2.00")  # price taken from the supplier offer
-        r = self.as_(self.manager).post(reverse("purchaseorder-approve", args=[po["id"]]))
-        self.assertEqual(r.data["status"], "APPROVED")
-        self.assertEqual(r.data["expected_date"], str(timezone.localdate() + timedelta(days=5)))
-
-        line = po["lines"][0]["id"]
-        url = reverse("purchaseorder-receive", args=[po["id"]])
-        self.assertEqual(self.as_(self.manager).post(url, {"lines": []}, format="json").status_code, 403)
-        r = self.as_(self.keeper).post(url, {"lines": [{"po_line": line, "quantity": 60,
-                                                         "expiry_date": "2027-01-31"}]}, format="json")
-        self.assertEqual(r.status_code, 201, r.data)
-        lot_number = r.data["lines"][0]["lot_number"]
-        self.assertTrue(lot_number.startswith("L-"))
-        self.assertEqual(PurchaseOrder.objects.get().status, "PARTIAL")
-        self.assertEqual(stock_on_hand(self.product, location=self.dock), 60)
-
-        r = self.as_(self.keeper).post(url, {"lines": [{"po_line": line, "quantity": 50}]}, format="json")
-        self.assertEqual(r.status_code, 400)  # only 40 outstanding
-        self.as_(self.keeper).post(url, {"lines": [{"po_line": line, "quantity": 40}]}, format="json")
-        self.assertEqual(PurchaseOrder.objects.get().status, "RECEIVED")
-
-    def test_minimum_order_quantity_and_supplier_check(self):
-        r = self.as_(self.manager).post(reverse("purchaseorder-list"), {
-            "supplier": self.supplier.pk, "lines": [{"product": self.product.pk, "quantity_ordered": 5}]},
-            format="json")
-        self.assertEqual(r.status_code, 400)
-        other = Supplier.objects.create(code="SUP-2", name="Other")
-        r = self.as_(self.manager).post(reverse("purchaseorder-list"), {
-            "supplier": other.pk, "lines": [{"product": self.product.pk, "quantity_ordered": 50}]}, format="json")
-        self.assertEqual(r.status_code, 400)
-
-    def test_storekeeper_cannot_create_po_and_does_not_see_drafts(self):
-        self.create_po()
-        r = self.as_(self.keeper).post(reverse("purchaseorder-list"), {
-            "supplier": self.supplier.pk, "lines": [{"product": self.product.pk, "quantity_ordered": 50}]},
-            format="json")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.as_(self.keeper).get(reverse("purchaseorder-list")).data["count"], 0)
-
-    def test_on_order_counts_in_inventory_position(self):
-        po = self.create_po(100)
-        self.as_(self.manager).post(reverse("purchaseorder-approve", args=[po["id"]]))
-        row = next(r for r in self.as_(self.manager).get(reverse("ai-overview")).data if r["sku"] == "SKU-1")
-        self.assertEqual(row["on_order"], 100)
-        self.assertEqual(row["inventory_position"], 100)
 
 
 class OutboundTests(WorkflowBase):

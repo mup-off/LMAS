@@ -19,10 +19,12 @@ class PurchaseOrderAdmin(admin.ModelAdmin):
 class ReceiptLineInline(admin.TabularInline):
     model = ReceiptLine
     extra = 0
-    readonly_fields = ["po_line", "quantity", "lot", "movement"]
+    readonly_fields = ["po_line", "quantity_expected", "quantity_received", "quantity_rejected", "reject_reason",
+                       "quantity_accepted", "lot", "movement"]
 
 
 @admin.register(GoodsReceipt)
 class GoodsReceiptAdmin(admin.ModelAdmin):
-    list_display = ["number", "purchase_order", "received_at", "received_by"]
+    list_display = ["number", "purchase_order", "status", "arrival_date", "expected_date", "received_by", "inspected_by"]
+    list_filter = ["status"]
     inlines = [ReceiptLineInline]
