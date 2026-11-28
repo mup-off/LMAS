@@ -1,6 +1,6 @@
 import {
   Bell, BrainCircuit, Boxes, ClipboardCheck, ClipboardList, Database, ExternalLink, History, LayoutDashboard, LogOut, Menu,
-  PackageCheck, Radio, ScanLine, Search, ShoppingCart, SlidersHorizontal, Truck, Users, X,
+  Package, PackageCheck, Radio, ScanLine, Search, ShoppingCart, SlidersHorizontal, Truck, Users, X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -40,10 +40,11 @@ const NAV = [
     section: "Administration",
     roles: ["ADMIN"],
     items: [
+      { to: "/admin/products", label: "Products", icon: Package, roles: ["ADMIN"] },
       { to: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN"] },
       { to: "/admin/settings", label: "System settings", icon: SlidersHorizontal, roles: ["ADMIN"] },
       { to: "/admin/audit", label: "Audit log", icon: History, roles: ["ADMIN"] },
-      { href: `${window.location.protocol}//${window.location.hostname}:8000/admin/`, label: "Master data",
+      { href: `${window.location.protocol}//${window.location.hostname}:8000/admin/`, label: "Other master data",
         icon: Database, roles: ["ADMIN"] },
     ],
   },

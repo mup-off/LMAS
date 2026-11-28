@@ -14,6 +14,7 @@ import Login from "./pages/Login";
 import Models from "./pages/Models";
 import Picking, { PickListScreen } from "./pages/Picking";
 import ProductDetail from "./pages/ProductDetail";
+import Products from "./pages/Products";
 import PurchaseOrders, { PurchaseOrderDetail } from "./pages/PurchaseOrders";
 import SalesOrders, { SalesOrderDetail } from "./pages/SalesOrders";
 import Settings from "./pages/Settings";
@@ -70,6 +71,7 @@ createRoot(document.getElementById("root")).render(
             <Route path="trace/:lotNumber" element={<Trace />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="models" element={<RequireRole roles={MANAGER}><Models /></RequireRole>} />
+            <Route path="admin/products" element={<RequireRole roles={ADMIN}><Products /></RequireRole>} />
             <Route path="admin/users" element={<RequireRole roles={ADMIN}><Users /></RequireRole>} />
             <Route path="admin/settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
             <Route path="admin/audit" element={<RequireRole roles={ADMIN}><AuditLog /></RequireRole>} />

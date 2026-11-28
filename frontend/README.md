@@ -24,6 +24,7 @@ In development, Vite forwards every `/api/...` request to `http://127.0.0.1:8000
 | Lot trace | Scan or type a lot number to see its full movement history and where it is now |
 | Alerts | Alert inbox with tier and status filters, acknowledge and resolve (alerts are generated in Phase 5) |
 | AI models | Registered models, their features and test results; placeholder for Model 4 |
+| Products (Admin) | Register and edit products (costs, ABC class, shelf life), link suppliers with price, minimum order and lead time, mark the preferred supplier, deactivate; shows products without a supplier and SKUs new to the AI models |
 
 ## Structure
 
