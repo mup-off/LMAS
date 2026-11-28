@@ -85,3 +85,16 @@ class AiApiTests(APITestCase):
         self.client.force_authenticate(self.keeper)
         r = self.client.post(reverse("ai-assess"), {}, format="json")
         self.assertEqual(r.status_code, 403)
+
+
+@unittest.skipUnless(MODELS_PRESENT, "trained model files not found in AI_MODELS_DIR")
+class KnownProductsTests(APITestCase):
+    def test_lists_trained_skus_and_categories(self):
+        registry.register_models()
+        self.client.force_authenticate(User.objects.create_user("a", password="pass12345!", role=User.Role.ADMIN))
+        r = self.client.get(reverse("ai-known-products"))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("SKU-0001", r.data["skus"])
+        self.assertEqual(len(r.data["skus"]), 30)
+        self.assertEqual(r.data["categories"], ["Clothing", "Electronics", "Food", "Household", "Industrial"])
+        self.assertIn("SUP-001", r.data["suppliers"])

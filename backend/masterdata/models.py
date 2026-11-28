@@ -79,6 +79,13 @@ class SupplierProduct(TimeStamped):
         unique_together = [("supplier", "product")]
         ordering = ["product__sku", "supplier__code"]
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # A product has at most one preferred supplier: marking this one clears the others.
+        if self.is_preferred:
+            (SupplierProduct.objects.filter(product_id=self.product_id, is_preferred=True)
+             .exclude(pk=self.pk).update(is_preferred=False))
+
     def __str__(self):
         return f"{self.supplier.code} -> {self.product.sku}"
 

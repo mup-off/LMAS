@@ -139,6 +139,26 @@ class OverviewView(APIView):
         return Response(rows)
 
 
+class KnownProductsView(APIView):
+    """SKUs and categories the AI models were trained on. Other SKUs still get predictions,
+    but without product-specific knowledge, so they are less accurate until retraining."""
+
+    permission_classes = [IsManager]
+
+    @extend_schema(responses=dict)
+    def get(self, request):
+        try:
+            demand = registry.known_categories(ModelVersion.Kind.DEMAND)
+            lead = registry.known_categories(ModelVersion.Kind.LEAD_TIME)
+        except registry.ModelNotAvailable as exc:
+            return Response({"detail": str(exc)}, status=503)
+        return Response({
+            "skus": demand.get("product_id", []),
+            "categories": demand.get("product_category", []),
+            "suppliers": lead.get("supplier_id", []),
+        })
+
+
 class PredictView(APIView):
     """Call one model directly with raw feature values (for testing and the dashboard)."""
 

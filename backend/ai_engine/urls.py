@@ -15,5 +15,6 @@ urlpatterns = [
     path("predict/<str:model>/", views.PredictView.as_view(), name="ai-predict"),
     path("assess/", views.AssessView.as_view(), name="ai-assess"),
     path("overview/", views.OverviewView.as_view(), name="ai-overview"),
+    path("known-products/", views.KnownProductsView.as_view(), name="ai-known-products"),
     path("", include(router.urls)),
 ]

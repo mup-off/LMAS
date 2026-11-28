@@ -1,3 +1,4 @@
+from django.db.models import Count, Q
 from rest_framework import viewsets
 
 from accounts.permissions import AdminWrite
@@ -17,11 +18,14 @@ class MasterDataViewSet(AuditedViewSetMixin, viewsets.ModelViewSet):
 
 
 class ProductViewSet(MasterDataViewSet):
-    queryset = Product.objects.all()
+    queryset = Product.objects.annotate(
+        supplier_count=Count("suppliers", filter=Q(suppliers__supplier__is_active=True), distinct=True),
+        history_days=Count("demand_history", distinct=True),
+    )
     serializer_class = ProductSerializer
     filterset_fields = ["category", "abc_class", "is_active"]
     search_fields = ["sku", "name", "category"]
-    ordering_fields = ["sku", "name", "unit_cost"]
+    ordering_fields = ["sku", "name", "unit_cost", "category", "abc_class"]
 
 
 class SupplierViewSet(MasterDataViewSet):

@@ -130,6 +130,18 @@ def _tree_quantiles(pipeline, X, quantiles):
     return {q: np.percentile(per_tree, q * 100, axis=0) for q in quantiles}
 
 
+def known_categories(kind=Kind.DEMAND):
+    """Values each categorical feature was trained on, e.g. {"product_id": [...], "product_category": [...]}."""
+    pipeline, _ = get_model(kind)
+    out = {}
+    for _, transformer, columns in pipeline[0].transformers_:
+        steps = getattr(transformer, "steps", [(None, transformer)])
+        encoder = next((s for _, s in steps if hasattr(s, "categories_")), None)
+        if encoder is not None:
+            out.update({col: [str(c) for c in cats] for col, cats in zip(columns, encoder.categories_)})
+    return out
+
+
 def predict_demand(rows):
     """Model 1. Returns [{predicted_demand, p10, p90}] (units over the next 7 days)."""
     pipeline, mv = get_model(Kind.DEMAND)
