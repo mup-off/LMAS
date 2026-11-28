@@ -5,7 +5,7 @@ import { api } from "../api";
 import Scanner from "../components/Scanner";
 import { Button, Empty, ErrorNote, Loading, PageHeader, Panel, Pill, fmt } from "../components/ui";
 import { useLiveReload } from "../live";
-import { TypeTag } from "./Inventory";
+import { MoveRoute, TypeTag } from "./Inventory";
 
 export default function Trace() {
   const { lotNumber } = useParams();
@@ -70,7 +70,7 @@ export default function Trace() {
                       <div className="flex flex-wrap items-center gap-2">
                         <TypeTag type={m.movement_type} />
                         <span className="font-mono text-sm font-semibold">{fmt(m.quantity)}</span>
-                        <span className="font-mono text-xs text-muted">{m.from_location_code || "·"} → {m.to_location_code || "·"}</span>
+                        <MoveRoute m={m} />
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
                         {new Date(m.created_at).toLocaleString()} · {m.username}

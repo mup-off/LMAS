@@ -101,8 +101,7 @@ function MovementsTab() {
               { key: "movement_type", label: "Type", render: (m) => <TypeTag type={m.movement_type} /> },
               { key: "product_sku", label: "SKU", className: "font-mono" },
               { key: "lot_number", label: "Lot", className: "font-mono", render: (m) => m.lot_number || "—" },
-              { key: "route", label: "From → To", className: "font-mono text-xs",
-                render: (m) => `${m.from_location_code || "·"} → ${m.to_location_code || "·"}` },
+              { key: "route", label: "From → To", render: (m) => <MoveRoute m={m} /> },
               { key: "quantity", label: "Qty", align: "right" },
               { key: "reference", label: "Reference", render: (m) => m.reference || m.reason_code || "—" },
               { key: "username", label: "User" },
@@ -111,6 +110,24 @@ function MovementsTab() {
         </>
       )}
     </Panel>
+  );
+}
+
+// What is on the other side when a movement has no warehouse location there.
+const OUTSIDE_FROM = { RECEIVE: "Supplier", ADJUST: "Stock found" };
+const OUTSIDE_TO = { DISPATCH: "Customer", ADJUST: "Written off" };
+
+/** "From → To" for a movement, naming the outside party (supplier, customer, count correction). */
+export function MoveRoute({ m }) {
+  const end = (code, outside) => code
+    ? <span className="font-mono text-xs">{code}</span>
+    : <span className="rounded-md bg-field px-1.5 py-0.5 text-xs font-medium text-muted italic ring-1 ring-line">{outside || "—"}</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      {end(m.from_location_code, OUTSIDE_FROM[m.movement_type])}
+      <span className="text-muted">→</span>
+      {end(m.to_location_code, OUTSIDE_TO[m.movement_type])}
+    </span>
   );
 }
 

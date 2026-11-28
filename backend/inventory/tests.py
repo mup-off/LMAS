@@ -205,3 +205,15 @@ class AdjustmentTests(LedgerTestBase):
         self.assertEqual(self.client.get(reverse("adjustmentrequest-list")).data["count"], 0)
         self.client.force_authenticate(self.manager)
         self.assertEqual(self.client.get(reverse("adjustmentrequest-list")).data["count"], 1)
+
+
+class MovementSerializerTests(LedgerTestBase):
+    def test_missing_side_is_null_not_python_text(self):
+        self.move(T.RECEIVE, 10, to_location=self.dock)
+        self.move(T.ADJUST, 2, from_location=self.dock, reason_code="DAMAGED")
+        self.client.force_authenticate(self.manager)
+        rows = {m["movement_type"]: m for m in self.client.get(reverse("stockmovement-list")).data["results"]}
+        self.assertIsNone(rows["RECEIVE"]["from_location_code"])
+        self.assertEqual(rows["RECEIVE"]["to_location_code"], "WH1/DOCK")
+        self.assertEqual(rows["ADJUST"]["from_location_code"], "WH1/DOCK")
+        self.assertIsNone(rows["ADJUST"]["to_location_code"])

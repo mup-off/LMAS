@@ -47,8 +47,10 @@ class LotSerializer(serializers.ModelSerializer):
 class StockMovementSerializer(serializers.ModelSerializer):
     product_sku = serializers.CharField(source="product.sku", read_only=True)
     lot_number = serializers.CharField(source="lot.lot_number", read_only=True, default=None)
-    from_location_code = serializers.CharField(source="from_location.__str__", read_only=True, default=None)
-    to_location_code = serializers.CharField(source="to_location.__str__", read_only=True, default=None)
+    # Method fields: a "source='from_location.__str__'" field would call str() on None and return
+    # "<method-wrapper '__str__' of NoneType ...>" for movements that have no from/to location.
+    from_location_code = serializers.SerializerMethodField()
+    to_location_code = serializers.SerializerMethodField()
     username = serializers.CharField(source="user.username", read_only=True)
 
     class Meta:
@@ -57,6 +59,12 @@ class StockMovementSerializer(serializers.ModelSerializer):
                   "from_location", "from_location_code", "to_location", "to_location_code",
                   "quantity", "reference", "reason_code", "note", "username", "created_at"]
         read_only_fields = ["created_at"]
+
+    def get_from_location_code(self, m):
+        return str(m.from_location) if m.from_location_id else None
+
+    def get_to_location_code(self, m):
+        return str(m.to_location) if m.to_location_id else None
 
     def validate(self, attrs):
         user = self.context["request"].user
