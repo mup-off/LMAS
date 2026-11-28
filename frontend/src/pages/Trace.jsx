@@ -99,7 +99,12 @@ function Journey({ trace }) {
         {o.po_number ? (
           <div className="mt-1 space-y-0.5 text-xs text-muted">
             <div><Link to="/purchase-orders" className="font-mono text-accent hover:underline">{o.po_number}</Link> · ordered {o.order_date}</div>
-            <div><span className="font-mono">{o.receipt_number}</span> · {fmt(o.quantity)} received {new Date(o.received_at).toLocaleDateString()} by {o.received_by}</div>
+            <div><span className="font-mono">{o.receipt_number}</span> · {fmt(o.quantity)} accepted, arrived {o.received_at}
+              {o.quantity_rejected > 0 && <>, {fmt(o.quantity_rejected)} rejected</>}</div>
+            {o.delay_days != null && (
+              <div>{o.delay_days > 0 ? <b className="text-high">{o.delay_days} days late</b> : o.delay_days < 0 ? `${-o.delay_days} days early` : "On time"}
+                {o.expected_date && ` (expected ${o.expected_date})`}</div>
+            )}
             {o.lead_time_days != null && <div>Actual lead time <b className="text-ink">{o.lead_time_days} days</b></div>}
           </div>
         ) : <div className="mt-1 text-xs text-muted">Opening stock (no purchase order)</div>}

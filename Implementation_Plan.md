@@ -117,7 +117,8 @@ Each metadata file lists the model's features, target and evaluation results. Th
 
 **Inbound**
 - `PurchaseOrder`, `POLine`
-- `GoodsReceipt` (GRN), `ReceiptLine`: records the actual arrival date, which is training data for the lead-time model
+- `GoodsReceipt` (GRN): status (arrived, accepted), actual arrival date, expected date, delivery note, inspector. The actual arrival date is training data for the lead-time model
+- `ReceiptLine`: expected, received (counted), rejected (with reason) and accepted quantities, lot
 
 **Inventory**
 - `Lot`: batch number, expiry date, QR code
@@ -177,7 +178,13 @@ The Admin can do everything the other roles can. Each permission is enforced by 
 
 ### 5.1 Objective 1: Integrated Workflows and Traceability
 
-1. **Inbound:** create a purchase order, receive goods against it (partial receipts allowed), generate a lot with a QR label, and put the goods away into a bin.
+1. **Inbound:**
+   1. The Manager creates a purchase order, choosing the supplier, products and quantities. The expected delivery date is the Manager's date, or the order date plus the supplier's promised lead time.
+   2. When the delivery arrives, warehouse staff record its arrival (actual date, delivery note). Stock does not change yet.
+   3. Staff inspect the goods: count each product, reject damaged or wrong items with a reason, and enter the lot number and expiry date.
+   4. The system compares ordered and received quantities and records the days late, the missing and rejected units, and the actual versus promised lead time. For example, 500 laptops ordered for 5 December and 480 arriving on 7 December are recorded as 2 days late with 20 missing.
+   5. Only accepted units are added to stock, as lots with QR labels, which are then put away into bins. Missing and rejected units stay outstanding until they arrive or the Manager closes the order short.
+   6. Each supplier's delivery record (on-time rate, average delay, fill rate, rejection rate) is shown to Managers. Its actual lead times are the training data for Model 2.
 2. **Warehouse:** move stock between bins, run cycle counts, and make stock adjustments with a required reason code. View stock by location.
 3. **Outbound:** create a sales order, allocate stock using FEFO (first-expiry-first-out) or FIFO, generate a pick list, confirm picks by scanning, dispatch, and confirm delivery.
 4. **Trace view:** scan a lot to see its full history from supplier to customer.
