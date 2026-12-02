@@ -1,35 +1,49 @@
-import { Check, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { api, apiAll } from "../api";
 import { money } from "../components/LinesEditor";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, SidePanel, Table, cx, fmt, inputClass,
+  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
 const pct = (v) => (v == null ? "—" : `${fmt(v * 100)}%`);
 
-/** Procurement Officer (and Admin): suppliers, what they supply, and how well they deliver. */
+/** /suppliers: Procurement Officer (and Admin) — suppliers and how well they deliver. */
 export default function Suppliers() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const suppliers = useApi(() => apiAll("suppliers/"));
   const perf = useApi(() => api("inbound/supplier-performance/").catch(() => []));
-  const [selected, setSelected] = useState(null); // null | "new" | id
   const [active, setActive] = useState("true");
+  const [query, setQuery] = useState("");
 
   const perfBy = useMemo(() => Object.fromEntries((perf.data || []).map((p) => [p.supplier, p])), [perf.data]);
-  const rows = (suppliers.data || []).filter((s) => active === "" || String(s.is_active) === active);
-  const current = selected === "new" ? {} : (suppliers.data || []).find((s) => s.id === selected);
+  const q = query.trim().toLowerCase();
+  const rows = (suppliers.data || []).filter((s) => (active === "" || String(s.is_active) === active)
+    && (!q || s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)));
 
   return (
     <>
       <PageHeader code="Procurement" title="Suppliers"
         subtitle="Supplier details, the products each one supplies (price, minimum order, promised lead time), and their delivery record from inspected deliveries."
-        actions={<Button variant="accent" onClick={() => setSelected("new")}><Plus className="size-4" />New supplier</Button>} />
-      <div className={cx("grid gap-5", current && "2xl:grid-cols-[minmax(0,1fr)_520px]")}>
-        <Panel title="Suppliers" actions={<Segmented value={active} onChange={setActive} options={[["true", "Active"], ["false", "Inactive"], ["", "All"]]} />}>
+        actions={<Button variant="accent" onClick={() => navigate("/suppliers/new")}><Plus className="size-4" />New supplier</Button>} />
+      {location.state?.saved && (
+        <div className="rise mb-4 flex items-center gap-2 rounded-2xl bg-low-soft px-4 py-3 text-sm font-medium text-low ring-1 ring-low/20">
+          <CheckCircle2 className="size-4" />{location.state.saved}
+        </div>
+      )}
+        <Panel title="Suppliers" actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <input className={cx(inputClass, "w-48 py-1.5")} placeholder="Search code or name…" value={query}
+                   onChange={(e) => setQuery(e.target.value)} />
+            <Segmented value={active} onChange={setActive} options={[["true", "Active"], ["false", "Inactive"], ["", "All"]]} />
+          </div>
+        }>
           <ErrorNote error={suppliers.error} />
           {suppliers.loading ? <Loading /> : (
-            <Table rows={rows} onRowClick={(s) => setSelected(s.id)} empty="No suppliers."
+            <Table rows={rows} onRowClick={(s) => navigate(`/suppliers/${s.id}`)} empty={q ? "No suppliers match." : "No suppliers."}
               columns={[
                 { key: "code", label: "Supplier", render: (s) => (
                   <div className="pl-1.5"><div className="font-semibold">{s.name}</div><div className="font-mono text-xs text-muted">{s.code}</div></div>
@@ -50,17 +64,74 @@ export default function Suppliers() {
               ]} />
           )}
         </Panel>
-        {current && (
-          <SidePanel key={selected}>
-            <div className="space-y-5">
-              <SupplierForm supplier={current} onClose={() => setSelected(null)}
-                            onSaved={(s) => { suppliers.reload(); setSelected(s.id); }} />
-              {current.id && <SupplierOffers supplier={current} />}
-            </div>
-          </SidePanel>
-        )}
-      </div>
     </>
+  );
+}
+
+/** /suppliers/new and /suppliers/:id: add or edit one supplier, its products and its delivery record. */
+export function SupplierFormPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isNew = !id;
+  const supplier = useApi(() => (isNew ? Promise.resolve({}) : api(`suppliers/${id}/`)), [id]);
+  const perf = useApi(() => (isNew ? Promise.resolve([]) : api("inbound/supplier-performance/", { params: { supplier: id } }).catch(() => [])), [id]);
+  const s = supplier.data;
+
+  return (
+    <>
+      <Link to="/suppliers" className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1.5 text-sm font-medium text-muted shadow-card ring-1 ring-line/60 hover:text-ink">
+        <ArrowLeft className="size-3.5" /> Suppliers
+      </Link>
+      <PageHeader code="Procurement" title={isNew ? "New supplier" : s?.name ? `${s.code} · ${s.name}` : "Edit supplier"}
+        subtitle={isNew
+          ? "Add the supplier's details, then the products it supplies with their price, minimum order and promised lead time."
+          : "Edit the supplier's details and the products it supplies, and review its delivery record."} />
+      {location.state?.saved && (
+        <div className="rise mb-4 flex items-center gap-2 rounded-2xl bg-low-soft px-4 py-3 text-sm font-medium text-low ring-1 ring-low/20">
+          <CheckCircle2 className="size-4" />{location.state.saved}
+        </div>
+      )}
+      <ErrorNote error={supplier.error} />
+      {supplier.loading ? <Loading /> : s && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="space-y-5">
+            <SupplierForm key={id || "new"} supplier={s} onClose={() => navigate("/suppliers")}
+                          onSaved={(saved) => (isNew
+                            ? navigate(`/suppliers/${saved.id}`, { state: { saved: `${saved.code} added. Now add the products it supplies.` } })
+                            : navigate("/suppliers", { state: { saved: `Changes to ${saved.code} saved.` } }))} />
+            {!isNew && <DeliveryRecord p={perf.data?.[0]} loading={perf.loading} />}
+          </div>
+          {isNew ? (
+            <Panel code="NEXT" title="Products supplied">
+              <p className="text-sm text-muted">After you add the supplier, this page lets you list the products it supplies, with price, minimum order quantity and promised lead time.</p>
+            </Panel>
+          ) : <SupplierOffers supplier={s} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function DeliveryRecord({ p, loading }) {
+  return (
+    <Panel code="M2" title="Delivery record">
+      {loading ? <Loading /> : !p ? (
+        <p className="text-sm text-muted">No inspected deliveries from this supplier yet.</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <dt className="text-muted">Deliveries</dt><dd className="text-right font-mono">{p.deliveries}</dd>
+            <dt className="text-muted">On time</dt><dd className={cx("text-right font-mono font-semibold", p.on_time_rate < 0.8 && "text-high")}>{pct(p.on_time_rate)}</dd>
+            <dt className="text-muted">Average delay</dt><dd className="text-right font-mono">{p.avg_delay_days} days</dd>
+            <dt className="text-muted">Average lead time</dt><dd className="text-right font-mono">{p.avg_lead_time_days ?? "—"} days</dd>
+            <dt className="text-muted">Fill rate</dt><dd className={cx("text-right font-mono font-semibold", p.fill_rate < 0.95 && "text-medium")}>{pct(p.fill_rate)}</dd>
+            <dt className="text-muted">Rejected</dt><dd className="text-right font-mono">{pct(p.rejection_rate)}</dd>
+          </dl>
+          <p className="mt-3 text-xs text-muted">Fill rate = units delivered ÷ units expected, from inspected deliveries.</p>
+        </>
+      )}
+    </Panel>
   );
 }
 
@@ -85,8 +156,7 @@ function SupplierForm({ supplier, onClose, onSaved }) {
   }
 
   return (
-    <Panel title={isNew ? "New supplier" : `Edit ${supplier.code}`}
-           actions={<button type="button" onClick={onClose} className="rounded-full p-1.5 text-muted hover:bg-field hover:text-ink" title="Close"><X className="size-4" /></button>}>
+    <Panel title="Details">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[140px_1fr] gap-3">
           <Field label="Code"><input className={cx(inputClass, "font-mono uppercase")} value={form.code} onChange={set("code")} required disabled={!isNew} placeholder="SUP-009" /></Field>
@@ -106,7 +176,10 @@ function SupplierForm({ supplier, onClose, onSaved }) {
           </label>
         )}
         <ErrorNote error={error} />
-        <Button disabled={saving}>{saving ? "Saving…" : isNew ? "Add supplier" : "Save changes"}</Button>
+        <div className="flex gap-2">
+          <Button variant="accent" disabled={saving}>{saving ? "Saving…" : isNew ? "Add supplier" : "Save changes"}</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
       </form>
     </Panel>
   );

@@ -16,13 +16,13 @@ import Login from "./pages/Login";
 import Models from "./pages/Models";
 import Picking, { PickListScreen } from "./pages/Picking";
 import ProductDetail from "./pages/ProductDetail";
-import Products from "./pages/Products";
+import Products, { ProductFormPage } from "./pages/Products";
 import PurchaseOrders, { PurchaseOrderDetail } from "./pages/PurchaseOrders";
 import Replenishment from "./pages/Replenishment";
 import SalesOrders, { SalesOrderDetail } from "./pages/SalesOrders";
 import Settings from "./pages/Settings";
 import Shipments from "./pages/Shipments";
-import Suppliers from "./pages/Suppliers";
+import Suppliers, { SupplierFormPage } from "./pages/Suppliers";
 import Trace from "./pages/Trace";
 import Users, { UserFormPage } from "./pages/Users";
 import "./index.css";
@@ -66,6 +66,8 @@ createRoot(document.getElementById("root")).render(
             <Route path="purchase-orders" element={page("purchaseOrders", <PurchaseOrders />)} />
             <Route path="purchase-orders/:id" element={page("purchaseOrders", <PurchaseOrderDetail />)} />
             <Route path="suppliers" element={page("suppliers", <Suppliers />)} />
+            <Route path="suppliers/new" element={page("suppliers", <SupplierFormPage />)} />
+            <Route path="suppliers/:id" element={page("suppliers", <SupplierFormPage />)} />
             <Route path="sales-orders" element={page("salesOrders", <SalesOrders />)} />
             <Route path="sales-orders/:id" element={page("salesOrders", <SalesOrderDetail />)} />
             <Route path="picking" element={page("picking", <Picking />)} />
@@ -76,6 +78,8 @@ createRoot(document.getElementById("root")).render(
             <Route path="alerts" element={page("alerts", <Alerts />)} />
             <Route path="models" element={page("models", <Models />)} />
             <Route path="admin/products" element={page("products", <Products />)} />
+            <Route path="admin/products/new" element={page("products", <ProductFormPage />)} />
+            <Route path="admin/products/:id" element={page("products", <ProductFormPage />)} />
             <Route path="admin/users" element={page("users", <Users />)} />
             <Route path="admin/users/new" element={page("users", <UserFormPage />)} />
             <Route path="admin/users/:id" element={page("users", <UserFormPage />)} />

@@ -1,9 +1,12 @@
-import { AlertTriangle, BrainCircuit, Check, Pencil, Plus, Star, Trash2, Truck, X } from "lucide-react";
+import {
+  AlertTriangle, ArrowLeft, BrainCircuit, Check, CheckCircle2, Pencil, Plus, Star, Trash2, Truck,
+} from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { api, apiAll } from "../api";
 import { money } from "../components/LinesEditor";
 import {
-  Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Pill, Segmented, Stat, Table, cx, fmt, inputClass,
+  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Stat, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 
@@ -14,11 +17,12 @@ const ABC = [
   ["C", "C", "90% service level"],
 ];
 
-/** Admin: register products, edit them, link suppliers, deactivate. */
+/** /admin/products: the product catalogue (Admin). */
 export default function Products() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const products = useApi(() => apiAll("products/"));
   const known = useApi(() => api("ai/known-products/").catch(() => ({ skus: [], categories: [] })));
-  const [selected, setSelected] = useState(null); // null | "new" | product id
   const [filters, setFilters] = useState({ q: "", category: "", abc: "", active: "true" });
 
   const knownSkus = useMemo(() => new Set(known.data?.skus || []), [known.data]);
@@ -39,13 +43,16 @@ export default function Products() {
   const noSupplier = active.filter((p) => !p.supplier_count).length;
   const newToAi = active.filter((p) => !knownSkus.has(p.sku)).length;
 
-  const current = selected === "new" ? {} : all.find((p) => p.id === selected);
-
   return (
     <>
       <PageHeader code="Administration" title="Products"
         subtitle="Register products, set their costs and service level, and link the suppliers they are bought from. Products are never deleted; deactivate them instead."
-        actions={<Button variant="accent" onClick={() => setSelected("new")}><Plus className="size-4" />New product</Button>} />
+        actions={<Button variant="accent" onClick={() => navigate("/admin/products/new")}><Plus className="size-4" />New product</Button>} />
+      {location.state?.saved && (
+        <div className="rise mb-4 flex items-center gap-2 rounded-2xl bg-low-soft px-4 py-3 text-sm font-medium text-low ring-1 ring-low/20">
+          <CheckCircle2 className="size-4" />{location.state.saved}
+        </div>
+      )}
 
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Active products" value={active.length} delay={0} />
@@ -56,8 +63,7 @@ export default function Products() {
         <Stat label="Categories" value={categories.length} delay={180} note={categories.join(", ")} />
       </div>
 
-      <div className={cx("grid gap-5", current && "2xl:grid-cols-[minmax(0,1fr)_480px]")}>
-        <Panel title="Catalogue" actions={
+      <Panel title="Catalogue" actions={
           <div className="flex flex-wrap items-center gap-2">
             <input className={cx(inputClass, "w-48 py-1.5")} placeholder="Search SKU or name…" value={filters.q}
                    onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
@@ -72,7 +78,7 @@ export default function Products() {
         }>
           <ErrorNote error={products.error} />
           {products.loading ? <Loading /> : (
-            <Table rows={rows} onRowClick={(p) => setSelected(p.id)} empty="No products match."
+            <Table rows={rows} onRowClick={(p) => navigate(`/admin/products/${p.id}`)} empty="No products match."
               columns={[
                 { key: "sku", label: "Product", render: (p) => (
                   <div className="pl-1.5">
@@ -90,18 +96,57 @@ export default function Products() {
                 { key: "is_active", label: "Status", render: (p) => <Pill tone={p.is_active ? "low" : "muted"}>{p.is_active ? "Active" : "Inactive"}</Pill> },
               ]} />
           )}
-        </Panel>
+      </Panel>
+    </>
+  );
+}
 
-        {current && (
-          <SidePanel key={selected}><div className="space-y-5">
-            <ProductForm key={selected} product={current} categories={categories}
-                         trainedCategories={known.data?.categories || []}
-                         onClose={() => setSelected(null)}
-                         onSaved={(p) => { products.reload(); setSelected(p.id); }} />
-            {current.id && <SupplierLinks product={current} onChange={products.reload} />}
-          </div></SidePanel>
-        )}
-      </div>
+/** /admin/products/new and /admin/products/:id: register or edit one product and its suppliers. */
+export function ProductFormPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isNew = !id;
+  const data = useApi(async () => {
+    const [all, known, product] = await Promise.all([
+      apiAll("products/"),
+      api("ai/known-products/").catch(() => ({ skus: [], categories: [] })),
+      isNew ? Promise.resolve({}) : api(`products/${id}/`),
+    ]);
+    const categories = [...new Set([...(known.categories || []), ...all.map((p) => p.category)])].sort();
+    return { product, categories, trainedCategories: known.categories || [] };
+  }, [id]);
+
+  return (
+    <>
+      <Link to="/admin/products" className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1.5 text-sm font-medium text-muted shadow-card ring-1 ring-line/60 hover:text-ink">
+        <ArrowLeft className="size-3.5" /> Products
+      </Link>
+      <PageHeader code="Administration" title={isNew ? "New product" : data.data?.product?.sku ? `${data.data.product.sku} · ${data.data.product.name}` : "Edit product"}
+        subtitle={isNew
+          ? "Register the product, then link the suppliers it is bought from so it can be ordered and assessed by the AI."
+          : "Edit the product's details and service level, and the suppliers it is bought from."} />
+      {location.state?.saved && (
+        <div className="rise mb-4 flex items-center gap-2 rounded-2xl bg-low-soft px-4 py-3 text-sm font-medium text-low ring-1 ring-low/20">
+          <CheckCircle2 className="size-4" />{location.state.saved}
+        </div>
+      )}
+      <ErrorNote error={data.error} />
+      {data.loading ? <Loading /> : data.data && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <ProductForm key={id || "new"} product={data.data.product} categories={data.data.categories}
+                       trainedCategories={data.data.trainedCategories}
+                       onClose={() => navigate("/admin/products")}
+                       onSaved={(p) => (isNew
+                         ? navigate(`/admin/products/${p.id}`, { state: { saved: `${p.sku} registered. Now link at least one supplier so it can be ordered.` } })
+                         : navigate("/admin/products", { state: { saved: `Changes to ${p.sku} saved.` } }))} />
+          {isNew ? (
+            <Panel code="NEXT" title="Suppliers">
+              <p className="text-sm text-muted">After you register the product, this page lets you link the suppliers it is bought from, with their price, minimum order quantity and promised lead time.</p>
+            </Panel>
+          ) : <SupplierLinks product={data.data.product} onChange={() => {}} />}
+        </div>
+      )}
     </>
   );
 }
@@ -148,8 +193,7 @@ function ProductForm({ product, categories, trainedCategories, onClose, onSaved 
   }
 
   return (
-    <Panel title={isNew ? "New product" : `Edit ${product.sku}`}
-           actions={<button type="button" onClick={onClose} className="rounded-full p-1.5 text-muted hover:bg-field hover:text-ink" title="Close"><X className="size-4" /></button>}>
+    <Panel title="Details">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[150px_1fr] gap-3">
           <Field label="SKU" hint={isNew ? "Unique code, e.g. SKU-0031" : "Cannot be changed"}>
@@ -206,7 +250,10 @@ function ProductForm({ product, categories, trainedCategories, onClose, onSaved 
         {saved && <div className="rounded-2xl bg-low-soft px-4 py-2.5 text-sm font-medium text-low">
           Saved.{isNew && " Next, link at least one supplier below so it can be ordered."}
         </div>}
-        <Button disabled={saving}>{saving ? "Saving…" : isNew ? "Register product" : "Save changes"}</Button>
+        <div className="flex gap-2">
+          <Button variant="accent" disabled={saving}>{saving ? "Saving…" : isNew ? "Register product" : "Save changes"}</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
       </form>
     </Panel>
   );
