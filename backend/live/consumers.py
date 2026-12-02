@@ -30,6 +30,9 @@ class EventsConsumer(AsyncJsonWebsocketConsumer):
         if self.user is None:
             await self.close(code=4401)  # not signed in
             return
+        if not self.user.is_internal:
+            await self.close(code=4403)  # supplier accounts do not receive stock movements
+            return
         await self.channel_layer.group_add(GROUP, self.channel_name)
         await self.accept()
 

@@ -43,6 +43,7 @@ class Command(BaseCommand):
             users[role] = user
 
         if Product.objects.exists():
+            self._supplier_user(opts["password"])
             self.stdout.write(self.style.WARNING("Products already exist; demo data not loaded."))
             return
         rng = random.Random(42)
@@ -95,7 +96,19 @@ class Command(BaseCommand):
             record_movement(user=keeper, movement_type=T.PUTAWAY, product=product, lot=lot,
                             quantity=qty, from_location=dock, to_location=rng.choice(bins), reference="OPENING")
 
+        self._supplier_user(opts["password"])
         self.stdout.write(self.style.SUCCESS(
             f"Demo data loaded: 30 products, 8 suppliers, {days} days of demand up to {end}. "
             f"Users admin, manager, storekeeper, procurement, dispatcher (password: {opts['password']})."
         ))
+
+    def _supplier_user(self, password):
+        """Demo supplier portal account for SUP-001."""
+        supplier = Supplier.objects.filter(code="SUP-001").first()
+        if supplier is None or User.objects.filter(username="supplier").exists():
+            return
+        user = User(username="supplier", role=User.Role.SUPPLIER, supplier=supplier, first_name="Supplier",
+                    last_name="Portal")
+        user.set_password(password)
+        user.save()
+        self.stdout.write(f"Created demo user supplier (Supplier portal for {supplier.code} {supplier.name}).")

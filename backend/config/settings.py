@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "inbound",
     "outbound",
     "replenishment",
+    "portal",
     "live",
 ]
 
@@ -135,7 +136,8 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Company staff only by default; the supplier portal opens specific endpoints to Supplier accounts.
+    "DEFAULT_PERMISSION_CLASSES": ["accounts.permissions.IsInternal"],
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.SearchFilter",
@@ -166,3 +168,18 @@ CORS_ALLOWED_ORIGINS = os.getenv(
 
 # Folder holding the trained models (ai_models/ at the project root by default)
 AI_MODELS_DIR = Path(os.getenv("AI_MODELS_DIR", BASE_DIR.parent / "ai_models"))
+
+# Email (purchase orders to suppliers, supplier responses to Procurement). Without EMAIL_HOST the
+# messages are printed in the backend terminal instead of being sent.
+if os.getenv("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.getenv("EMAIL_HOST")
+    EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "LMAS <no-reply@lmas.local>")
+# Address of the web app, used for links in emails
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")

@@ -9,6 +9,15 @@ from .models import User
 Role = User.Role
 
 
+class IsInternal(BasePermission):
+    """Signed-in company staff. Default for every API view (settings.py), so external Supplier
+    accounts can only reach the endpoints that explicitly allow them (the supplier portal)."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_internal)
+
+
 class HasRole(BasePermission):
     """Allow access only to users holding one of `roles` (for every method)."""
 
@@ -28,7 +37,7 @@ class ReadAnyWriteRoles(HasRole):
 
     def has_permission(self, request, view):
         if request.method in SAFE_METHODS:
-            return bool(request.user and request.user.is_authenticated)
+            return IsInternal().has_permission(request, view)
         return super().has_permission(request, view)
 
 
@@ -57,5 +66,6 @@ IsManager = HasRole.of(Role.MANAGER)
 IsWarehouse = HasRole.of(Role.STOREKEEPER)
 IsProcurement = HasRole.of(Role.PROCUREMENT)
 IsDispatch = HasRole.of(Role.DISPATCHER)
+IsSupplier = HasRole.of(Role.SUPPLIER)
 AdminWrite = ReadAnyWriteRoles.of(Role.ADMIN)
 ManagersWrite = ReadAnyWriteRoles.of(Role.MANAGER)

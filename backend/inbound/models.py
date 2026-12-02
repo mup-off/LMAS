@@ -39,6 +39,23 @@ class PurchaseOrder(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     close_reason = models.TextField(blank=True)
 
+    # The supplier's answer (supplier portal)
+    class SupplierStatus(models.TextChoices):
+        NOT_SENT = "NOT_SENT", "Not sent yet"
+        PENDING = "PENDING", "Awaiting supplier response"
+        ACCEPTED = "ACCEPTED", "Accepted by supplier"
+        REJECTED = "REJECTED", "Rejected by supplier"
+
+    supplier_status = models.CharField(max_length=10, choices=SupplierStatus.choices, default=SupplierStatus.NOT_SENT,
+                                       db_index=True)
+    sent_to_supplier_at = models.DateTimeField(null=True, blank=True)
+    supplier_responded_at = models.DateTimeField(null=True, blank=True)
+    supplier_responded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                              blank=True, related_name="+")
+    supplier_note = models.TextField(blank=True, help_text="Supplier's comment, or the reason for rejecting")
+    proposed_delivery_date = models.DateField(
+        null=True, blank=True, help_text="Delivery date proposed by the supplier, waiting for Procurement's decision")
+
     class Meta:
         ordering = ["-created_at"]
 
@@ -82,6 +99,8 @@ class POLine(models.Model):
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="po_lines")
     quantity_ordered = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    quantity_confirmed = models.PositiveIntegerField(null=True, blank=True,
+                                                     help_text="Quantity the supplier confirmed it can deliver")
 
     class Meta:
         unique_together = [("purchase_order", "product")]
@@ -129,6 +148,9 @@ class GoodsReceipt(models.Model):
     inspected_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                      related_name="+")
     inspection_notes = models.TextField(blank=True)
+    shipment_notice = models.ForeignKey("ShipmentNotice", on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name="receipts",
+                                        help_text="The supplier's delivery notice for this delivery, if any")
 
     class Meta:
         ordering = ["-arrival_date", "-received_at"]
@@ -167,6 +189,8 @@ class ReceiptLine(models.Model):
     receipt = models.ForeignKey(GoodsReceipt, on_delete=models.CASCADE, related_name="lines")
     po_line = models.ForeignKey(POLine, on_delete=models.PROTECT, related_name="receipt_lines")
     quantity_expected = models.PositiveIntegerField(default=0, help_text="Outstanding on the PO when it arrived")
+    quantity_notified = models.PositiveIntegerField(null=True, blank=True,
+                                                    help_text="Quantity announced in the supplier's delivery notice")
     quantity_received = models.PositiveIntegerField(null=True, blank=True, help_text="Counted at inspection")
     quantity_rejected = models.PositiveIntegerField(default=0)
     reject_reason = models.CharField(max_length=12, choices=RejectReason.choices, blank=True)
@@ -184,3 +208,51 @@ class ReceiptLine(models.Model):
         if self.quantity_received is None:
             return None
         return max(self.quantity_expected - self.quantity_received, 0)
+
+
+class ShipmentNotice(models.Model):
+    """Advance shipping notice from the supplier: what is coming, when, and how to track it."""
+
+    class Status(models.TextChoices):
+        PREPARING = "PREPARING", "Preparing"
+        DISPATCHED = "DISPATCHED", "Dispatched"
+        IN_TRANSIT = "IN_TRANSIT", "In transit"
+        DELIVERED = "DELIVERED", "Delivered (by supplier)"
+        RECEIVED = "RECEIVED", "Received by the warehouse"
+
+    # Statuses the supplier may set, in order (RECEIVED is set when the warehouse records the arrival).
+    SUPPLIER_FLOW = [Status.PREPARING, Status.DISPATCHED, Status.IN_TRANSIT, Status.DELIVERED]
+
+    number = models.CharField(max_length=20, unique=True, blank=True)
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="shipment_notices")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PREPARING, db_index=True)
+    dispatch_date = models.DateField(help_text="Expected (or actual) dispatch date")
+    expected_arrival_date = models.DateField()
+    tracking_reference = models.CharField(max_length=100, blank=True, help_text="Delivery note or tracking number")
+    carrier = models.CharField(max_length=100, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.number:
+            self.number = f"ASN-{self.pk:06d}"
+            super().save(update_fields=["number"])
+
+    def __str__(self):
+        return self.number or "ASN (new)"
+
+
+class ShipmentNoticeLine(models.Model):
+    notice = models.ForeignKey(ShipmentNotice, on_delete=models.CASCADE, related_name="lines")
+    po_line = models.ForeignKey(POLine, on_delete=models.PROTECT, related_name="notice_lines")
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+
+    class Meta:
+        unique_together = [("notice", "po_line")]
+        ordering = ["id"]

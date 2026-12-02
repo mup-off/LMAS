@@ -43,6 +43,9 @@ def approve(po, user):
     if po.expected_date is None or po.expected_date < po.order_date:
         po.expected_date = po.expected_from_lead_times()
     po.save()
+    from .supplier_portal import send_to_supplier
+
+    send_to_supplier(po)  # visible in the supplier portal, and emailed
     return po
 
 
@@ -72,7 +75,7 @@ def close_short(po, user, reason=""):
 
 
 @transaction.atomic
-def record_arrival(po, user, arrival_date=None, delivery_note=""):
+def record_arrival(po, user, arrival_date=None, delivery_note="", shipment_notice=None):
     """Step 1 of receiving: the delivery is at the dock. Creates the receipt with expected quantities."""
     po = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
     if po.status not in (S.APPROVED, S.PARTIAL):
@@ -92,6 +95,13 @@ def record_arrival(po, user, arrival_date=None, delivery_note=""):
     ReceiptLine.objects.bulk_create(
         ReceiptLine(receipt=receipt, po_line=line, quantity_expected=line.quantity_outstanding)
         for line in open_lines)
+    if shipment_notice is not None:
+        from .supplier_portal import link_notice_to_receipt
+
+        link_notice_to_receipt(receipt, shipment_notice)
+        if not delivery_note and shipment_notice.tracking_reference:
+            receipt.delivery_note = shipment_notice.tracking_reference
+            receipt.save(update_fields=["delivery_note"])
     return receipt
 
 
