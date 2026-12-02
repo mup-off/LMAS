@@ -47,6 +47,11 @@ class RoleFeatureTests(APITestCase):
         r = self.client.post(reverse("token_obtain_pair"), {"username": "man", "password": "pass12345!"})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(AuditLog.objects.filter(action="LOGIN", user=self.manager).exists())
+        self.manager.refresh_from_db()
+        self.assertIsNotNone(self.manager.last_login)  # shown as "Last sign-in" on the Users page
+        r = self.client.post(reverse("token_obtain_pair"), {"username": "man", "password": "wrong-password"})
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(AuditLog.objects.filter(action="LOGIN", user=self.manager).count(), 1)
 
     def test_alerts_are_for_admin_and_manager_only(self):
         Alert.objects.create(tier="CRITICAL", kind="STOCKOUT_RISK", message="a", dedup_key="1")
