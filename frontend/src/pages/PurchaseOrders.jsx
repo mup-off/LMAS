@@ -10,6 +10,7 @@ import {
   Button, ErrorNote, SidePanel, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
+import { NOTICE_TONE, SUPPLIER_TONE } from "./Portal";
 
 export const PO_TONE = { DRAFT: "muted", APPROVED: "accent", PARTIAL: "medium", RECEIVED: "low", CLOSED: "dark", CANCELLED: "high" };
 const REJECT_REASONS = [["DAMAGED", "Damaged"], ["WRONG_ITEM", "Wrong item"], ["EXPIRED", "Expired / short shelf life"],
@@ -68,6 +69,8 @@ export default function PurchaseOrders() {
                   </span>
                 ) },
                 { key: "total_value", label: "Value", align: "right", render: (po) => money(po.total_value) },
+                { key: "supplier_status", label: "Supplier", render: (po) => po.supplier_status === "NOT_SENT" ? <span className="text-muted">—</span>
+                  : <Pill tone={SUPPLIER_TONE[po.supplier_status]}>{po.supplier_status === "PENDING" ? "awaiting reply" : po.supplier_status.toLowerCase()}{po.proposed_delivery_date && " · new date?"}</Pill> },
                 { key: "status", label: "Status", render: (po) => po.awaiting_inspection
                   ? <Pill tone="medium"><ClipboardCheck className="size-3" />arrived · inspect</Pill>
                   : <Pill tone={PO_TONE[po.status]}>{po.status_display}</Pill> },
@@ -229,6 +232,7 @@ export function PurchaseOrderDetail() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
+          <SupplierResponse po={p} canDecide={buyer} onChange={reload} />
           {keeper && open && !arrived && <ArrivalForm po={p} onDone={reload} />}
           {keeper && arrived && <InspectionForm receipt={arrived} onDone={(r) => { setJustAccepted(r); reload(); }} />}
           {!keeper && arrived && (
@@ -242,6 +246,8 @@ export function PurchaseOrderDetail() {
             <Table rows={p.lines} columns={[
               { key: "product_sku", label: "Product", render: (l) => <div className="pl-1.5"><div className="font-mono font-semibold">{l.product_sku}</div><div className="text-xs text-muted">{l.product_name}</div></div> },
               { key: "quantity_ordered", label: "Ordered", align: "right", render: (l) => fmt(l.quantity_ordered) },
+              { key: "quantity_confirmed", label: "Confirmed", align: "right", render: (l) => l.quantity_confirmed == null ? "—"
+                : <span className={cx(l.quantity_confirmed < l.quantity_ordered && "font-semibold text-medium")}>{fmt(l.quantity_confirmed)}</span> },
               { key: "quantity_received", label: "Accepted", align: "right", render: (l) => fmt(l.quantity_received) },
               { key: "quantity_outstanding", label: "Outstanding", align: "right", render: (l) =>
                 l.quantity_outstanding ? <span className="font-semibold text-medium">{fmt(l.quantity_outstanding)}</span> : "0" },
@@ -304,7 +310,9 @@ function Steps({ po, receipts }) {
 }
 
 function ArrivalForm({ po, onDone }) {
-  const [form, setForm] = useState({ arrival_date: today(), delivery_note: "" });
+  const notices = (po.shipment_notices || []).filter((n) => n.status !== "RECEIVED");
+  const [form, setForm] = useState({ arrival_date: today(), delivery_note: "", shipment_notice: notices[0]?.id ?? "" });
+  const notice = notices.find((n) => String(n.id) === String(form.shipment_notice));
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const lateBy = po.expected_date ? Math.round((new Date(form.arrival_date) - new Date(po.expected_date)) / 864e5) : null;
@@ -314,7 +322,8 @@ function ArrivalForm({ po, onDone }) {
     setSaving(true);
     setError(null);
     try {
-      await api(`inbound/purchase-orders/${po.id}/arrive/`, { method: "POST", body: form });
+      await api(`inbound/purchase-orders/${po.id}/arrive/`, { method: "POST",
+        body: { ...form, shipment_notice: form.shipment_notice ? Number(form.shipment_notice) : null } });
       onDone();
     } catch (err) {
       setError(err);
@@ -331,10 +340,22 @@ function ArrivalForm({ po, onDone }) {
             <input className={inputClass} type="date" required max={today()} min={po.order_date || undefined}
                    value={form.arrival_date} onChange={(e) => setForm({ ...form, arrival_date: e.target.value })} />
           </Field>
-          <Field label="Supplier's delivery note no.">
+          <Field label="Supplier's delivery note no." hint={notice?.tracking_reference && !form.delivery_note ? `Taken from the notice: ${notice.tracking_reference}` : null}>
             <input className={inputClass} value={form.delivery_note} onChange={(e) => setForm({ ...form, delivery_note: e.target.value })} />
           </Field>
         </div>
+        {notices.length > 0 && (
+          <Field label="Supplier's delivery notice" hint="Links what the supplier announced to what you count.">
+            <select className={inputClass} value={form.shipment_notice} onChange={(e) => setForm({ ...form, shipment_notice: e.target.value })}>
+              <option value="">No notice for this delivery</option>
+              {notices.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.number} · {n.lines.map((l) => `${l.product_sku} × ${l.quantity}`).join(", ")} · arriving {n.expected_arrival_date}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {lateBy != null && (
           <div className="flex items-center gap-2 text-sm">Expected {po.expected_date}: <DelayPill days={lateBy} /></div>
         )}
@@ -405,7 +426,8 @@ function InspectionForm({ receipt, onDone }) {
               <div key={l.id} className="space-y-3 rounded-2xl bg-field p-3 ring-1 ring-line">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div><span className="font-mono font-semibold">{l.product_sku}</span> <span className="text-sm text-muted">{l.product_name}</span></div>
-                  <div className="text-xs text-muted">expected <b className="font-mono text-ink">{fmt(l.quantity_expected)}</b></div>
+                  <div className="text-xs text-muted">expected <b className="font-mono text-ink">{fmt(l.quantity_expected)}</b>
+                    {l.quantity_notified != null && <> · supplier announced <b className="font-mono text-ink">{fmt(l.quantity_notified)}</b></>}</div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <Field label="Counted">
@@ -566,6 +588,69 @@ function SupplierPerformance({ supplier, name }) {
           <p className="mt-3 text-xs text-muted">Fill rate = units delivered ÷ units expected. These actual lead times are the data Model 2 learns from.</p>
         </>
       )}
+    </Panel>
+  );
+}
+
+/** What the supplier answered, its delivery notices, and Procurement's decision on a proposed date. */
+function SupplierResponse({ po, canDecide, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (po.supplier_status === "NOT_SENT") return null;
+
+  async function decide(accept) {
+    setBusy(true); setError(null);
+    try {
+      await api(`inbound/purchase-orders/${po.id}/${accept ? "accept" : "decline"}-proposed-date/`, { method: "POST" });
+      onChange();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+
+  const short = po.lines.filter((l) => l.quantity_confirmed != null && l.quantity_confirmed < l.quantity_ordered);
+  return (
+    <Panel code="SUPPLIER" title="Supplier response" actions={<Pill tone={SUPPLIER_TONE[po.supplier_status]}>{po.supplier_status_display}</Pill>}>
+      <div className="space-y-3 text-sm">
+        <div className="text-muted">
+          Sent {po.sent_to_supplier_at ? new Date(po.sent_to_supplier_at).toLocaleString() : "—"}
+          {po.supplier_responded_at && ` · answered ${new Date(po.supplier_responded_at).toLocaleString()} by ${po.supplier_responded_by_username}`}
+        </div>
+        {po.supplier_note && (
+          <p className={cx("rounded-xl p-3", po.supplier_status === "REJECTED" ? "bg-high-soft text-high" : "bg-field")}>
+            {po.supplier_status === "REJECTED" ? "Reason: " : ""}{po.supplier_note}
+          </p>
+        )}
+        {po.supplier_status === "REJECTED" && canDecide && (
+          <p className="text-muted">Cancel this order and buy from another supplier (the Replenishment page can propose one again).</p>
+        )}
+        {short.length > 0 && (
+          <p className="font-medium text-medium">Confirmed less than ordered: {short.map((l) => `${l.product_sku} ${fmt(l.quantity_confirmed)} of ${fmt(l.quantity_ordered)}`).join(", ")}.</p>
+        )}
+        {po.proposed_delivery_date && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-medium-soft p-3">
+            <span className="flex-1">The supplier proposes delivery on <b className="font-mono">{po.proposed_delivery_date}</b> instead of <span className="font-mono">{po.expected_date}</span>.</span>
+            {canDecide && <>
+              <Button className="px-3 py-1.5" disabled={busy} onClick={() => decide(true)}><Check className="size-3.5" />Accept new date</Button>
+              <Button variant="ghost" className="px-3 py-1.5" disabled={busy} onClick={() => decide(false)}><X className="size-3.5" />Keep {po.expected_date}</Button>
+            </>}
+          </div>
+        )}
+        {po.shipment_notices?.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[13px] font-semibold text-muted">Delivery notices</div>
+            {po.shipment_notices.map((n) => (
+              <div key={n.id} className="flex flex-wrap items-center gap-2 rounded-2xl p-3 ring-1 ring-line">
+                <span className="font-mono font-semibold">{n.number}</span>
+                <Pill tone={NOTICE_TONE[n.status]}>{n.status_display}</Pill>
+                <span className="text-xs text-muted">
+                  {n.lines.map((l) => `${l.product_sku} × ${fmt(l.quantity)}`).join(", ")} · dispatch {n.dispatch_date} · arriving {n.expected_arrival_date}
+                  {n.tracking_reference && ` · ${n.tracking_reference}`}{n.carrier && ` · ${n.carrier}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <ErrorNote error={error} />
+      </div>
     </Panel>
   );
 }
