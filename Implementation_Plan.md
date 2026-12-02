@@ -145,7 +145,7 @@ Each metadata file lists the model's features, target and evaluation results. Th
 
 ### 4.1 User Roles and Permissions
 
-Five roles. The Admin can do everything the other roles can. Each permission is enforced by the API on every request, and the interface only shows each role the pages it may open; any other page redirects to the role's home page.
+Five staff roles and one external role (Supplier). The Admin can do everything the other roles can. Each permission is enforced by the API on every request, and the interface only shows each role the pages it may open; any other page redirects to the role's home page.
 
 | Role | Responsibilities | Pages |
 |---|---|---|
@@ -154,6 +154,16 @@ Five roles. The Admin can do everything the other roles can. Each permission is 
 | **Warehouse Staff** | Receive products (record arrival), inspect and update received quantities; manage storage locations; record stock movements; pick (by scanning) and pack; update inventory condition (good, damaged, quarantined, expired); request stock adjustments | Picking & packing, Purchase orders (to receive), Inventory, Adjustments, Locations, Lot trace |
 | **Procurement Officer** | Manages suppliers and the products they supply (price, minimum order, lead time); creates, approves, cancels and closes purchase orders; reviews supplier delivery performance; views reorder recommendations and turns approved ones into purchase orders | Replenishment, Purchase orders, Suppliers |
 | **Dispatch Staff** | Views customer orders; prepares packed orders for dispatch (shipment, carrier, vehicle); records shipments and dispatch; updates delivery status with the actual delivery date | Customer orders (view), Shipments, Lot trace |
+
+| **Supplier** (external) | Uses only the supplier portal, and only for its own company: receives purchase orders (portal and email), accepts or rejects them with a reason, confirms quantities, proposes a different delivery date, sends delivery notices (dispatch date, expected arrival, quantities, tracking, status), and sees what the warehouse received and its own performance record | Supplier portal: Purchase orders, My performance |
+
+**Supplier workflow:**
+1. The Admin or Procurement Officer registers the supplier (company, contact person, email, telephone, address, products supplied with price, minimum order and promised lead time). The Admin creates portal accounts for its staff.
+2. When Procurement approves a purchase order, the supplier sees it in the portal and receives it by email.
+3. The supplier accepts it (confirming the quantity per product and, if needed, proposing another delivery date) or rejects it with a reason. Procurement is emailed and accepts or declines a proposed date.
+4. The supplier sends delivery notices: expected dispatch and arrival dates, quantity per product, tracking or delivery note number, and status (preparing, dispatched, in transit, delivered).
+5. Warehouse Staff record the arrival against the notice and inspect the goods; the announced, counted, rejected and accepted quantities are kept side by side.
+6. The system records the supplier's response and delivery performance (acceptance rate, response time, date changes, on-time rate, delay, fill rate, rejections) and exports actual lead times in Model 2's training format, so the model can be retrained on real deliveries.
 
 **AI replenishment workflow:** after each AI assessment the system proposes an order for every product whose inventory position is at or below its reorder point (or that Model 3 classes as High risk with nothing on order), with quantity Q = max(EOQ, ROP − position + d̄ × L̄), at least the minimum order quantity. The Logistics Manager approves (optionally changing the quantity) or rejects each proposal; the Procurement Officer turns approved proposals into purchase orders, one per supplier.
 
@@ -177,6 +187,8 @@ Five roles. The Admin can do everything the other roles can. Each permission is 
 | Packing step before dispatch; lot condition (damaged, quarantined and expired stock is never allocated) | Built |
 | Supplier management and delivery performance (on-time rate, delay, fill rate, rejections) | Built |
 | Storage location management for Warehouse Staff | Built |
+| Supplier portal: PO responses, proposed dates, delivery notices, performance, email notifications | Built |
+| Lead-time history export for retraining Model 2 | Built |
 | Reports: Model 4 policy comparison | Phases 4 and 6 |
 
 ---

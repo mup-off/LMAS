@@ -1,7 +1,7 @@
-import { ArrowLeft, Check, CheckCircle2, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Download, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMemo, useState } from "react";
-import { api, apiAll } from "../api";
+import { api, apiAll, download } from "../api";
 import { money } from "../components/LinesEditor";
 import {
   Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
@@ -28,7 +28,13 @@ export default function Suppliers() {
     <>
       <PageHeader code="Procurement" title="Suppliers"
         subtitle="Supplier details, the products each one supplies (price, minimum order, promised lead time), and their delivery record from inspected deliveries."
-        actions={<Button variant="accent" onClick={() => navigate("/suppliers/new")}><Plus className="size-4" />New supplier</Button>} />
+        actions={<>
+          <Button variant="ghost" title="Actual lead times in Model 2's training format, to retrain it"
+                  onClick={() => download("inbound/lead-time-history/", { download: "csv" }, "supplier_lead_time_history.csv").catch((e) => window.alert(e.message))}>
+            <Download className="size-4" />Lead-time history (CSV)
+          </Button>
+          <Button variant="accent" onClick={() => navigate("/suppliers/new")}><Plus className="size-4" />New supplier</Button>
+        </>} />
       {location.state?.saved && (
         <div className="rise mb-4 flex items-center gap-2 rounded-2xl bg-low-soft px-4 py-3 text-sm font-medium text-low ring-1 ring-low/20">
           <CheckCircle2 className="size-4" />{location.state.saved}
@@ -49,6 +55,11 @@ export default function Suppliers() {
                   <div className="pl-1.5"><div className="font-semibold">{s.name}</div><div className="font-mono text-xs text-muted">{s.code}</div></div>
                 ) },
                 { key: "contact", label: "Contact", className: "text-sm", render: (s) => [s.contact_person, s.phone].filter(Boolean).join(" · ") || "—" },
+                { key: "accepted", label: "Accepts POs", align: "right", render: (s) => {
+                  const p = perfBy[s.id];
+                  return p?.acceptance_rate == null ? "—" : <span className={cx(p.acceptance_rate < 0.9 && "font-semibold text-medium")}>{pct(p.acceptance_rate)}</span>;
+                } },
+                { key: "response", label: "Replies in", align: "right", render: (s) => perfBy[s.id]?.avg_response_hours == null ? "—" : `${fmt(perfBy[s.id].avg_response_hours, 1)} h` },
                 { key: "deliveries", label: "Deliveries", align: "right", render: (s) => fmt(perfBy[s.id]?.deliveries ?? 0) },
                 { key: "on_time", label: "On time", align: "right", render: (s) => {
                   const p = perfBy[s.id];
@@ -127,6 +138,10 @@ function DeliveryRecord({ p, loading }) {
             <dt className="text-muted">Average lead time</dt><dd className="text-right font-mono">{p.avg_lead_time_days ?? "—"} days</dd>
             <dt className="text-muted">Fill rate</dt><dd className={cx("text-right font-mono font-semibold", p.fill_rate < 0.95 && "text-medium")}>{pct(p.fill_rate)}</dd>
             <dt className="text-muted">Rejected</dt><dd className="text-right font-mono">{pct(p.rejection_rate)}</dd>
+            <dt className="text-muted">Orders sent</dt><dd className="text-right font-mono">{fmt(p.orders_sent || 0)}</dd>
+            <dt className="text-muted">Orders accepted</dt><dd className="text-right font-mono">{pct(p.acceptance_rate)}</dd>
+            <dt className="text-muted">Average reply time</dt><dd className="text-right font-mono">{p.avg_response_hours == null ? "—" : `${fmt(p.avg_response_hours, 1)} h`}</dd>
+            <dt className="text-muted">Delivery dates changed</dt><dd className="text-right font-mono">{fmt(p.date_changes || 0)}</dd>
           </dl>
           <p className="mt-3 text-xs text-muted">Fill rate = units delivered ÷ units expected, from inspected deliveries.</p>
         </>
