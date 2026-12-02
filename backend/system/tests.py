@@ -37,6 +37,15 @@ class RoleFeatureTests(APITestCase):
         self.assertTrue(AuditLog.objects.filter(action="DEACTIVATE").exists())
         self.assertEqual(self.client.delete(reverse("user-detail", args=[self.admin.pk])).status_code, 400)
 
+    def test_admin_cannot_change_own_role(self):
+        self.client.force_authenticate(self.admin)
+        r = self.client.patch(reverse("user-detail", args=[self.admin.pk]), {"role": "MANAGER"})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(reverse("user-detail", args=[self.admin.pk]), {"phone": "0788000000"})
+        self.assertEqual(r.status_code, 200)
+        r = self.client.patch(reverse("user-detail", args=[self.keeper.pk]), {"role": "PROCUREMENT"})
+        self.assertEqual(r.data["role"], "PROCUREMENT")
+
     def test_audit_log_is_admin_only(self):
         self.client.force_authenticate(self.manager)
         self.assertEqual(self.client.get(reverse("auditlog-list")).status_code, 403)

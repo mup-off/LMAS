@@ -1,4 +1,5 @@
 from rest_framework import generics, status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -20,6 +21,16 @@ class UserViewSet(AuditedViewSetMixin, viewsets.ModelViewSet):
     permission_classes = [IsAdmin]
     filterset_fields = ["role", "is_active"]
     search_fields = ["username", "first_name", "last_name", "email"]
+
+    def perform_update(self, serializer):
+        # An Admin cannot change their own role or deactivate themselves (they would lock themselves out).
+        if serializer.instance == self.request.user:
+            data = serializer.validated_data
+            if "role" in data and data["role"] != serializer.instance.role:
+                raise ValidationError({"role": "You cannot change your own role."})
+            if data.get("is_active") is False:
+                raise ValidationError({"is_active": "You cannot deactivate your own account."})
+        super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()

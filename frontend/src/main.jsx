@@ -24,7 +24,7 @@ import Settings from "./pages/Settings";
 import Shipments from "./pages/Shipments";
 import Suppliers from "./pages/Suppliers";
 import Trace from "./pages/Trace";
-import Users from "./pages/Users";
+import Users, { UserFormPage } from "./pages/Users";
 import "./index.css";
 
 function RequireAuth({ children }) {
@@ -77,6 +77,8 @@ createRoot(document.getElementById("root")).render(
             <Route path="models" element={page("models", <Models />)} />
             <Route path="admin/products" element={page("products", <Products />)} />
             <Route path="admin/users" element={page("users", <Users />)} />
+            <Route path="admin/users/new" element={page("users", <UserFormPage />)} />
+            <Route path="admin/users/:id" element={page("users", <UserFormPage />)} />
             <Route path="admin/settings" element={page("settings", <Settings />)} />
             <Route path="admin/audit" element={page("audit", <AuditLog />)} />
           </Route>
