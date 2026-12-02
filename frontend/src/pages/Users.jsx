@@ -1,7 +1,7 @@
 import { ArrowLeft, CheckCircle2, Pencil, Plus, Search, UserCheck, UserX } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { api } from "../api";
+import { api, apiAll } from "../api";
 import { useAuth } from "../auth";
 import {
   Button, ErrorNote, Field, Loading, PageHeader, Panel, Segmented, Table, cx, inputClass,
@@ -14,10 +14,11 @@ const ROLES = [
   ["STOREKEEPER", "Warehouse Staff", "Receiving and inspection, locations, stock movements, picking and packing, stock condition"],
   ["PROCUREMENT", "Procurement Officer", "Suppliers, purchase orders, supplier performance, reorder recommendations"],
   ["DISPATCHER", "Dispatch Staff", "Customer orders, shipments, dispatch and delivery status"],
+  ["SUPPLIER", "Supplier (external)", "Supplier portal only: its own purchase orders, responses, delivery notices and performance"],
 ];
 const ROLE_STYLE = {
   ADMIN: "bg-chrome text-chrome-ink", MANAGER: "bg-accent-soft text-accent", STOREKEEPER: "bg-low-soft text-low",
-  PROCUREMENT: "bg-high-soft text-high", DISPATCHER: "bg-medium-soft text-medium",
+  PROCUREMENT: "bg-high-soft text-high", DISPATCHER: "bg-medium-soft text-medium", SUPPLIER: "bg-field text-ink ring-1 ring-line",
 };
 
 function RolePill({ role }) {
@@ -99,7 +100,9 @@ export default function Users() {
                   </div>
                 </div>
               ) },
-              { key: "role", label: "Role", render: (u) => <RolePill role={u.role} /> },
+              { key: "role", label: "Role", render: (u) => (
+                <div><RolePill role={u.role} />{u.supplier_name && <div className="mt-0.5 text-xs text-muted">{u.supplier_name}</div>}</div>
+              ) },
               { key: "phone", label: "Phone", className: "text-sm", render: (u) => u.phone || "—" },
               { key: "last_login", label: "Last sign-in", className: "text-xs text-muted",
                 render: (u) => (u.last_login ? new Date(u.last_login).toLocaleString() : "Never") },
@@ -148,7 +151,9 @@ function UserForm({ user }) {
   const [form, setForm] = useState({
     username: user.username || "", first_name: user.first_name || "", last_name: user.last_name || "",
     email: user.email || "", phone: user.phone || "", role: user.role || "STOREKEEPER", password: "",
+    supplier: user.supplier || "",
   });
+  const suppliers = useApi(() => apiAll("suppliers/", { is_active: true }));
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -164,7 +169,7 @@ function UserForm({ user }) {
     }
     setSaving(true);
     setError(null);
-    const body = { ...form };
+    const body = { ...form, supplier: form.role === "SUPPLIER" ? Number(form.supplier) || null : null };
     if (!body.password) delete body.password;
     try {
       const saved = await api(isNew ? "auth/users/" : `auth/users/${user.id}/`, { method: isNew ? "POST" : "PATCH", body });
@@ -229,6 +234,16 @@ function UserForm({ user }) {
             ))}
           </div>
           {isSelf && <p className="mt-3 text-xs text-muted">You cannot change your own role.</p>}
+          {form.role === "SUPPLIER" && (
+            <div className="mt-4">
+              <Field label="Supplier company" hint="The account only sees this supplier's purchase orders.">
+                <select className={inputClass} value={form.supplier} onChange={set("supplier")} required>
+                  <option value="">Select a supplier…</option>
+                  {(suppliers.data || []).map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
         </Panel>
         <ErrorNote error={error} />
         <div className="flex gap-2">

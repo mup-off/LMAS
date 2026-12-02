@@ -8,6 +8,7 @@ export const ROLE_LABEL = {
   STOREKEEPER: "Warehouse Staff",
   PROCUREMENT: "Procurement Officer",
   DISPATCHER: "Dispatch Staff",
+  SUPPLIER: "Supplier",
 };
 
 export const PAGE_ROLES = {
@@ -29,6 +30,9 @@ export const PAGE_ROLES = {
   users: ["ADMIN"],
   settings: ["ADMIN"],
   audit: ["ADMIN"],
+  // Supplier portal (external supplier accounts; the Admin can open it too)
+  portalOrders: ["SUPPLIER"],
+  portalPerformance: ["SUPPLIER"],
 };
 
 /** First page for each role after signing in. */
@@ -37,5 +41,6 @@ export function homePath(can) {
   if (can("PROCUREMENT")) return "/replenishment";
   if (can("STOREKEEPER")) return "/picking";
   if (can("DISPATCHER")) return "/shipments";
+  if (can("SUPPLIER")) return "/portal/orders";
   return "/";
 }

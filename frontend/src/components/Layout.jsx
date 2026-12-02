@@ -1,5 +1,5 @@
 import {
-  Bell, BrainCircuit, Boxes, ClipboardCheck, ClipboardList, Database, ExternalLink, Factory, History, LayoutDashboard,
+  Bell, BrainCircuit, Boxes, FileText, Gauge, ClipboardCheck, ClipboardList, Database, ExternalLink, Factory, History, LayoutDashboard,
   LogOut, Menu, Package, PackageCheck, Radio, ScanLine, Search, ShoppingCart, SlidersHorizontal, Sparkles, Truck, Users,
   Warehouse, X,
 } from "lucide-react";
@@ -47,6 +47,13 @@ const NAV = [
     ],
   },
   {
+    section: "Supplier portal",
+    items: [
+      { to: "/portal/orders", label: "Purchase orders", icon: FileText, page: "portalOrders", badge: "portal" },
+      { to: "/portal/performance", label: "My performance", icon: Gauge, page: "portalPerformance" },
+    ],
+  },
+  {
     section: "Administration",
     items: [
       { to: "/admin/products", label: "Products", icon: Package, page: "products" },
@@ -90,10 +97,12 @@ export default function Layout() {
       ]).then(([a, b]) => setBadges((x) => ({ ...x, picking: a.count + b.count }))).catch(() => {});
     }
     if (can("DISPATCHER") && !isManager) count("shipments", "outbound/sales-orders/", { status: "PACKED" });
+    if (user?.role === "SUPPLIER") count("portal", "portal/purchase-orders/", { supplier_status: "PENDING" });
   }, [location.pathname, isManager, can, liveTick]);
 
   // Live updates: one WebSocket while signed in; each stock movement refreshes badges and shows a toast.
   useEffect(() => {
+    if (user?.role === "SUPPLIER") return undefined; // live stock updates are for company staff only
     connectLive();
     const off = onLiveEvent((ev) => {
       if (ev.type !== "stock.movement") return;
@@ -103,7 +112,7 @@ export default function Layout() {
       setTimeout(() => setToasts((list) => list.filter((x) => x.id !== toast.id)), 5000);
     });
     return () => { off(); disconnectLive(); };
-  }, []);
+  }, [user?.role]);
 
   const initials = (user?.first_name?.[0] || user?.username?.[0] || "?").toUpperCase();
 
@@ -143,7 +152,7 @@ export default function Layout() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{user?.first_name || user?.username}</div>
-                <div className="text-xs text-chrome-ink/55">{ROLE_LABEL[user?.role] || user?.role}</div>
+                <div className="truncate text-xs text-chrome-ink/55">{ROLE_LABEL[user?.role] || user?.role}{user?.supplier_name && ` · ${user.supplier_name}`}</div>
               </div>
               <button onClick={logout} title="Sign out"
                       className="rounded-xl p-2 text-chrome-ink/60 transition-colors hover:bg-chrome-ink/10 hover:text-chrome-ink">

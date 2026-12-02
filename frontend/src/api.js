@@ -99,6 +99,20 @@ export async function apiAll(path, params = {}) {
   }
 }
 
+/** Download a file from the API (with the sign-in token) and save it under `filename`. */
+export async function download(path, params, filename) {
+  const url = new URL(`/api/${path.replace(/^\//, "")}`, window.location.origin);
+  Object.entries(params || {}).forEach(([k, v]) => url.searchParams.set(k, v));
+  const res = await fetch(url, { headers: tokens?.access ? { Authorization: `Bearer ${tokens.access}` } : {} });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  const blob = await res.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export async function login(username, password) {
   const data = await api("auth/token/", { method: "POST", body: { username, password }, retry: false });
   tokens = { access: data.access, refresh: data.refresh };

@@ -15,6 +15,7 @@ import Locations from "./pages/Locations";
 import Login from "./pages/Login";
 import Models from "./pages/Models";
 import Picking, { PickListScreen } from "./pages/Picking";
+import PortalOrders, { PortalOrderDetail, PortalPerformance } from "./pages/Portal";
 import ProductDetail from "./pages/ProductDetail";
 import Products, { ProductFormPage } from "./pages/Products";
 import PurchaseOrders, { PurchaseOrderDetail } from "./pages/PurchaseOrders";
@@ -80,6 +81,9 @@ createRoot(document.getElementById("root")).render(
             <Route path="admin/products" element={page("products", <Products />)} />
             <Route path="admin/products/new" element={page("products", <ProductFormPage />)} />
             <Route path="admin/products/:id" element={page("products", <ProductFormPage />)} />
+            <Route path="portal/orders" element={page("portalOrders", <PortalOrders />)} />
+            <Route path="portal/orders/:id" element={page("portalOrders", <PortalOrderDetail />)} />
+            <Route path="portal/performance" element={page("portalPerformance", <PortalPerformance />)} />
             <Route path="admin/users" element={page("users", <Users />)} />
             <Route path="admin/users/new" element={page("users", <UserFormPage />)} />
             <Route path="admin/users/:id" element={page("users", <UserFormPage />)} />
