@@ -145,20 +145,23 @@ Each metadata file lists the model's features, target and evaluation results. Th
 
 ### 4.1 User Roles and Permissions
 
-The Admin can do everything the other roles can. Each permission is enforced by the API, not only hidden in the interface.
+Five roles. The Admin can do everything the other roles can. Each permission is enforced by the API on every request, and the interface only shows each role the pages it may open; any other page redirects to the role's home page.
 
-| Role | Responsibilities |
-|---|---|
-| **Admin**: runs the system | Creates users, assigns roles and deactivates accounts (accounts are never deleted). Manages master data: products, suppliers, supplier prices and minimum order quantities, warehouses, bin locations and customers. Sets system parameters: service levels per ABC class, ordering and holding costs, alert thresholds, escalation time and notification channels. Manages the AI models: views versions and metrics, starts retraining and switches the active model. Views the audit log. |
-| **Manager**: makes the decisions | Uses the dashboard: stock, inventory position, days of cover, forecasts with the P10–P90 range and reorder-point history. Works the alert inbox: acknowledges and resolves alerts, and accepts recommendations with one click ("Create PO", "Transfer stock"). Creates and approves purchase orders, and approves stock adjustments above the approval threshold. Creates sales orders and sets their priority. Views reports: model accuracy, Model 4 policy comparison and supplier performance. Receives Critical alerts by SMS and email. |
-| **Storekeeper**: handles stock in the warehouse | Receives goods against a purchase order (partial receipts allowed), creates lots and prints QR labels. Puts stock away and transfers it between bins. Runs cycle counts and requests adjustments with a reason code. Picks orders by scanning against pick lists. Looks up stock by location and uses the trace view. Sees Advisory alerts about stock, such as lots expiring within 30 days. |
-| **Dispatcher**: handles outbound | Sees picked orders that are ready to ship. Creates shipments, dispatches them and confirms delivery with the actual date, which feeds the delivery-delay alerts. Tracks shipment status and sees alerts for late high-priority shipments. Traces an order's lots to answer customer questions. |
+| Role | Responsibilities | Pages |
+|---|---|---|
+| **Admin** | Manages users and permissions; suppliers, products, warehouses and system settings; can open every module, report and AI analytics view; audit log | All |
+| **Logistics Manager** | Monitors overall logistics operations; inventory and logistics dashboards; monitors AI predictions; views and manages alerts; reviews and approves (or rejects) AI replenishment recommendations. Also creates customer orders and allocates them to pick lists, and approves stock adjustments above the threshold | Dashboard, Replenishment, Alerts, AI models, Inventory, Adjustments, Lot trace, Purchase orders (view), Customer orders, Picking (view), Shipments (view) |
+| **Warehouse Staff** | Receive products (record arrival), inspect and update received quantities; manage storage locations; record stock movements; pick (by scanning) and pack; update inventory condition (good, damaged, quarantined, expired); request stock adjustments | Picking & packing, Purchase orders (to receive), Inventory, Adjustments, Locations, Lot trace |
+| **Procurement Officer** | Manages suppliers and the products they supply (price, minimum order, lead time); creates, approves, cancels and closes purchase orders; reviews supplier delivery performance; views reorder recommendations and turns approved ones into purchase orders | Replenishment, Purchase orders, Suppliers |
+| **Dispatch Staff** | Views customer orders; prepares packed orders for dispatch (shipment, carrier, vehicle); records shipments and dispatch; updates delivery status with the actual delivery date | Customer orders (view), Shipments, Lot trace |
+
+**AI replenishment workflow:** after each AI assessment the system proposes an order for every product whose inventory position is at or below its reorder point (or that Model 3 classes as High risk with nothing on order), with quantity Q = max(EOQ, ROP − position + d̄ × L̄), at least the minimum order quantity. The Logistics Manager approves (optionally changing the quantity) or rejects each proposal; the Procurement Officer turns approved proposals into purchase orders, one per supplier.
 
 **Implementation status**
 
 | Area | Status |
 |---|---|
-| Roles enforced on users, master data, stock movements, adjustments, alerts, AI results, settings and audit log | Built |
+| Five roles enforced by the API on every endpoint; pages and menus shown per role | Built |
 | Adjustment requests with Manager approval above the threshold | Built |
 | System settings used by the safety stock and EOQ calculation | Built |
 | Audit log (sign-ins, changes, approvals, AI runs) and switching the active model | Built |
@@ -170,7 +173,11 @@ The Admin can do everything the other roles can. Each permission is enforced by 
 | Inventory position (on hand + on order − reserved) on the dashboard and in reorder decisions | Built (Phase 2) |
 | One-click recommendations, SMS and email notifications, escalation | Phase 5 |
 | Retraining from the interface (models are currently trained on Kaggle and registered with `register_models`) | Future work |
-| Reports: supplier performance and Model 4 comparison | Phases 4 and 6 |
+| AI replenishment recommendations: Manager approval, Procurement turns them into purchase orders | Built |
+| Packing step before dispatch; lot condition (damaged, quarantined and expired stock is never allocated) | Built |
+| Supplier management and delivery performance (on-time rate, delay, fill rate, rejections) | Built |
+| Storage location management for Warehouse Staff | Built |
+| Reports: Model 4 policy comparison | Phases 4 and 6 |
 
 ---
 

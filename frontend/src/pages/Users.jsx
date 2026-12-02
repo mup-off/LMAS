@@ -8,14 +8,15 @@ import {
 import { useApi } from "../useApi";
 
 const ROLES = [
-  ["ADMIN", "Admin", "Runs the system: users, master data, settings, AI models, audit log"],
-  ["MANAGER", "Manager", "Dashboard, alerts, approvals, purchase and sales orders, reports"],
-  ["STOREKEEPER", "Storekeeper", "Receiving, put-away, transfers, counts, picking"],
-  ["DISPATCHER", "Dispatcher", "Shipments, dispatch and delivery confirmation"],
+  ["ADMIN", "Admin", "Users and permissions; suppliers, products, warehouses and settings; every module, report and AI analytics"],
+  ["MANAGER", "Logistics Manager", "Dashboards, AI predictions, alerts; approves AI replenishment recommendations"],
+  ["STOREKEEPER", "Warehouse Staff", "Receiving and inspection, locations, stock movements, picking and packing, stock condition"],
+  ["PROCUREMENT", "Procurement Officer", "Suppliers, purchase orders, supplier performance, reorder recommendations"],
+  ["DISPATCHER", "Dispatch Staff", "Customer orders, shipments, dispatch and delivery status"],
 ];
 const ROLE_STYLE = {
-  ADMIN: "bg-chrome text-chrome-ink", MANAGER: "bg-accent-soft text-accent",
-  STOREKEEPER: "bg-low-soft text-low", DISPATCHER: "bg-medium-soft text-medium",
+  ADMIN: "bg-chrome text-chrome-ink", MANAGER: "bg-accent-soft text-accent", STOREKEEPER: "bg-low-soft text-low",
+  PROCUREMENT: "bg-high-soft text-high", DISPATCHER: "bg-medium-soft text-medium",
 };
 
 export default function Users() {

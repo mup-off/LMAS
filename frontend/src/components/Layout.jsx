@@ -1,61 +1,68 @@
 import {
-  Bell, BrainCircuit, Boxes, ClipboardCheck, ClipboardList, Database, ExternalLink, History, LayoutDashboard, LogOut, Menu,
-  Package, PackageCheck, Radio, ScanLine, Search, ShoppingCart, SlidersHorizontal, Truck, Users, X,
+  Bell, BrainCircuit, Boxes, ClipboardCheck, ClipboardList, Database, ExternalLink, Factory, History, LayoutDashboard,
+  LogOut, Menu, Package, PackageCheck, Radio, ScanLine, Search, ShoppingCart, SlidersHorizontal, Sparkles, Truck, Users,
+  Warehouse, X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, apiAll } from "../api";
+import { PAGE_ROLES, ROLE_LABEL } from "../access";
 import { useAuth } from "../auth";
 import { connectLive, disconnectLive, onLiveEvent } from "../live";
 import { cx } from "./ui";
 
-// `roles`: who sees the item (the Admin sees everything). No roles = everyone.
+// Menu items by section. `page` refers to PAGE_ROLES in access.js (the same rules as the route guards).
 const NAV = [
   {
-    section: "Operations",
+    section: "Overview",
     items: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, roles: ["MANAGER"] },
-      { to: "/inventory", label: "Inventory", icon: Boxes },
+      { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, page: "dashboard" },
+      { to: "/replenishment", label: "Replenishment", icon: Sparkles, page: "replenishment", badge: "replenishment" },
+      { to: "/alerts", label: "Alerts", icon: Bell, page: "alerts", badge: "alerts" },
+      { to: "/models", label: "AI models", icon: BrainCircuit, page: "models" },
     ],
   },
   {
-    section: "Workflows",
+    section: "Inbound",
     items: [
-      { to: "/purchase-orders", label: "Purchase orders", icon: PackageCheck, roles: ["MANAGER", "STOREKEEPER"] },
-      { to: "/sales-orders", label: "Sales orders", icon: ShoppingCart, roles: ["MANAGER"] },
-      { to: "/picking", label: "Picking", icon: ClipboardList, roles: ["MANAGER", "STOREKEEPER"], badge: "picking" },
-      { to: "/shipments", label: "Shipments", icon: Truck, roles: ["MANAGER", "DISPATCHER"], badge: "shipments" },
+      { to: "/purchase-orders", label: "Purchase orders", icon: PackageCheck, page: "purchaseOrders", badge: "purchaseOrders" },
+      { to: "/suppliers", label: "Suppliers", icon: Factory, page: "suppliers" },
     ],
   },
   {
-    section: "Control",
+    section: "Warehouse",
     items: [
-      { to: "/adjustments", label: "Adjustments", icon: ClipboardCheck, roles: ["MANAGER", "STOREKEEPER"], badge: "adjustments" },
-      { to: "/trace", label: "Lot trace", icon: ScanLine },
-      { to: "/alerts", label: "Alerts", icon: Bell, badge: "alerts" },
-      { to: "/models", label: "AI models", icon: BrainCircuit, roles: ["MANAGER"] },
+      { to: "/inventory", label: "Inventory", icon: Boxes, page: "inventory" },
+      { to: "/picking", label: "Picking & packing", icon: ClipboardList, page: "picking", badge: "picking" },
+      { to: "/adjustments", label: "Adjustments", icon: ClipboardCheck, page: "adjustments", badge: "adjustments" },
+      { to: "/locations", label: "Locations", icon: Warehouse, page: "locations" },
+      { to: "/trace", label: "Lot trace", icon: ScanLine, page: "trace" },
+    ],
+  },
+  {
+    section: "Outbound",
+    items: [
+      { to: "/sales-orders", label: "Customer orders", icon: ShoppingCart, page: "salesOrders" },
+      { to: "/shipments", label: "Shipments", icon: Truck, page: "shipments", badge: "shipments" },
     ],
   },
   {
     section: "Administration",
-    roles: ["ADMIN"],
     items: [
-      { to: "/admin/products", label: "Products", icon: Package, roles: ["ADMIN"] },
-      { to: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN"] },
-      { to: "/admin/settings", label: "System settings", icon: SlidersHorizontal, roles: ["ADMIN"] },
-      { to: "/admin/audit", label: "Audit log", icon: History, roles: ["ADMIN"] },
+      { to: "/admin/products", label: "Products", icon: Package, page: "products" },
+      { to: "/admin/users", label: "Users", icon: Users, page: "users" },
+      { to: "/admin/settings", label: "System settings", icon: SlidersHorizontal, page: "settings" },
+      { to: "/admin/audit", label: "Audit log", icon: History, page: "audit" },
       { href: `${window.location.protocol}//${window.location.hostname}:8000/admin/`, label: "Other master data",
-        icon: Database, roles: ["ADMIN"] },
+        icon: Database, page: "users" },
     ],
   },
 ];
 
-const ROLE_LABEL = { ADMIN: "Administrator", MANAGER: "Manager", STOREKEEPER: "Storekeeper", DISPATCHER: "Dispatcher" };
-
 export default function Layout() {
   const { user, logout, can } = useAuth();
   const [open, setOpen] = useState(false);
-  const [badges, setBadges] = useState({ alerts: 0, adjustments: 0, picking: 0, shipments: 0 });
+  const [badges, setBadges] = useState({});
   const [liveTick, setLiveTick] = useState(0);
   const [toasts, setToasts] = useState([]);
   const location = useLocation();
@@ -63,17 +70,26 @@ export default function Layout() {
 
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
-    // Managers: Critical + Warning alerts and adjustments waiting for approval. Others: all their alerts.
-    api("alerts/summary/")
-      .then((s) => setBadges((b) => ({
-        ...b, alerts: isManager ? s.CRITICAL + s.WARNING : s.CRITICAL + s.WARNING + s.ADVISORY,
-      })))
-      .catch(() => {});
+    // To-do counts for the menu, per role (each call is one the role is allowed to make).
     const count = (key, path, params) => api(path, { params: { ...params, page_size: 1 } })
       .then((d) => setBadges((b) => ({ ...b, [key]: d.count }))).catch(() => {});
-    if (isManager) count("adjustments", "inventory/adjustments/", { status: "PENDING" });
-    if (can("STOREKEEPER")) count("picking", "outbound/pick-lists/", { status: "OPEN" });
-    if (can("DISPATCHER")) count("shipments", "outbound/sales-orders/", { status: "PICKED" });
+    setBadges({});
+    if (isManager) {
+      api("alerts/summary/").then((s) => setBadges((b) => ({ ...b, alerts: s.CRITICAL + s.WARNING }))).catch(() => {});
+      count("adjustments", "inventory/adjustments/", { status: "PENDING" });
+      count("replenishment", "replenishment/recommendations/", { status: "PROPOSED" });
+    } else if (can("PROCUREMENT")) {
+      count("replenishment", "replenishment/recommendations/", { status: "APPROVED" });
+    }
+    if (can("PROCUREMENT")) count("purchaseOrders", "inbound/purchase-orders/", { status: "DRAFT" });
+    if (can("STOREKEEPER") && !isManager) {
+      count("purchaseOrders", "inbound/purchase-orders/", { awaiting_inspection: "true" });
+      Promise.all([
+        api("outbound/pick-lists/", { params: { status: "OPEN", page_size: 1 } }),
+        api("outbound/sales-orders/", { params: { status: "PICKED", page_size: 1 } }),
+      ]).then(([a, b]) => setBadges((x) => ({ ...x, picking: a.count + b.count }))).catch(() => {});
+    }
+    if (can("DISPATCHER") && !isManager) count("shipments", "outbound/sales-orders/", { status: "PACKED" });
   }, [location.pathname, isManager, can, liveTick]);
 
   // Live updates: one WebSocket while signed in; each stock movement refreshes badges and shows a toast.
@@ -107,11 +123,12 @@ export default function Layout() {
           <div className="relative hidden px-5 pt-6 pb-7 md:block"><Brand /></div>
 
           <div className="relative flex-1 overflow-y-auto">
-            {NAV.filter((s) => !s.roles || can(...s.roles)).map(({ section, items }) => (
+            {NAV.map(({ section, items }) => ({ section, items: items.filter((i) => can(...PAGE_ROLES[i.page])) }))
+              .filter(({ items }) => items.length).map(({ section, items }) => (
               <div key={section} className="mb-3">
                 <div className="px-5 pb-2 text-[11px] font-semibold tracking-wider text-chrome-ink/40 uppercase">{section}</div>
                 <nav className="flex flex-col gap-1 px-3">
-                  {items.filter((i) => !i.roles || can(...i.roles)).map((item) => (
+                  {items.map((item) => (
                     <NavItem key={item.to || item.href} {...item} count={item.badge ? badges[item.badge] : 0} />
                   ))}
                 </nav>

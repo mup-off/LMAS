@@ -14,7 +14,7 @@ export default function Shipments() {
   const canAct = can("DISPATCHER");
   const [tab, setTab] = useState("ready");
   const data = useApi(() => (tab === "ready"
-    ? api("outbound/sales-orders/", { params: { status: "PICKED" } })
+    ? api("outbound/sales-orders/", { params: { status: "PACKED" } })
     : api("outbound/shipments/", { params: tab === "late" ? { late: "true" } : { status: tab } })), [tab]);
   useLiveReload(data.reload);
   const rows = (data.data?.results || []).filter((r) => tab !== "ready" || !r.shipment);
@@ -22,7 +22,7 @@ export default function Shipments() {
   return (
     <>
       <PageHeader code="Outbound" title="Shipments"
-                  subtitle="Picked orders ready to leave, shipments on the way, and delivery confirmation. Confirmed delivery dates feed the late-delivery alerts." />
+                  subtitle="Packed orders ready to leave, shipments on the way, and delivery confirmation. Confirmed delivery dates feed the late-delivery alerts." />
       <div className="rise mb-5"><Segmented value={tab} onChange={setTab} options={TABS} /></div>
       <ErrorNote error={data.error} />
       {data.loading ? <Loading /> : !rows.length ? <Panel><Empty>Nothing here.</Empty></Panel> : (
@@ -68,6 +68,10 @@ function ReadyCard({ so, canAct, onDone, delay }) {
     <Card delay={delay}>
       <Header icon={PackageOpen} title={so.number} subtitle={so.customer_name} priority={so.priority} promised={so.promised_date} />
       <Items lines={so.lines} />
+      <div className="mt-2 text-xs text-muted">
+        Packed: <b className="text-ink">{fmt(so.packages)} package{so.packages === 1 ? "" : "s"}</b>
+        {so.package_weight_kg && `, ${fmt(so.package_weight_kg, 1)} kg`} by {so.packed_by_username}{so.packing_notes && ` · ${so.packing_notes}`}
+      </div>
       {canAct && (open ? (
         <form onSubmit={create} className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-3">

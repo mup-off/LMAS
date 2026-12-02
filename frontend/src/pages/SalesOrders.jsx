@@ -10,7 +10,7 @@ import {
 import { useApi } from "../useApi";
 
 export const SO_TONE = {
-  DRAFT: "muted", ALLOCATED: "accent", PICKED: "medium", SHIPPED: "dark", DELIVERED: "low", CANCELLED: "high",
+  DRAFT: "muted", ALLOCATED: "accent", PICKED: "medium", PACKED: "medium", SHIPPED: "dark", DELIVERED: "low", CANCELLED: "high",
 };
 
 function isLate(so) {
@@ -18,6 +18,7 @@ function isLate(so) {
 }
 
 export default function SalesOrders() {
+  const { can } = useAuth();
   const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [creating, setCreating] = useState(false);
@@ -25,12 +26,12 @@ export default function SalesOrders() {
 
   return (
     <>
-      <PageHeader code="Outbound" title="Sales orders"
+      <PageHeader code="Outbound" title="Customer orders"
         subtitle="Customer orders. Allocating an order reserves stock first-expiry-first-out and creates a pick list for the warehouse."
-        actions={<Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New sales order</Button>} />
+        actions={can("MANAGER") && <Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New sales order</Button>} />
       <div className={cx("grid gap-5", creating && "2xl:grid-cols-[minmax(0,1fr)_500px]")}>
         <Panel title="Orders" actions={<Segmented value={status} onChange={setStatus} options={[
-          ["", "All"], ["DRAFT", "Draft"], ["ALLOCATED", "Picking"], ["PICKED", "Ready"], ["SHIPPED", "Shipped"], ["DELIVERED", "Delivered"],
+          ["", "All"], ["DRAFT", "Draft"], ["ALLOCATED", "Picking"], ["PICKED", "Packing"], ["PACKED", "Ready"], ["SHIPPED", "Shipped"], ["DELIVERED", "Delivered"],
         ]} />}>
           <ErrorNote error={list.error} />
           {list.loading ? <Loading /> : (
@@ -186,6 +187,7 @@ export function SalesOrderDetail() {
           <dl className="grid grid-cols-2 gap-y-2 text-sm">
             <dt className="text-muted">Created</dt><dd className="text-right">{new Date(o.created_at).toLocaleDateString()} · {o.created_by_username}</dd>
             <dt className="text-muted">Promised</dt><dd className={cx("text-right font-mono", isLate(o) && "font-semibold text-high")}>{o.promised_date}</dd>
+            <dt className="text-muted">Packed</dt><dd className="text-right">{o.packed_at ? `${fmt(o.packages)} pkg${o.package_weight_kg ? ` · ${fmt(o.package_weight_kg, 1)} kg` : ""} · ${o.packed_by_username}` : "—"}</dd>
             <dt className="text-muted">Shipment</dt><dd className="text-right font-mono">{o.shipment ? `${o.shipment.number} · ${o.shipment.status.toLowerCase()}` : "—"}</dd>
           </dl>
           {manager && open && (

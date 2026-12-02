@@ -28,8 +28,9 @@ function DelayPill({ days }) {
 export default function PurchaseOrders() {
   const { can } = useAuth();
   const navigate = useNavigate();
-  const isManager = can("MANAGER");
-  const [tab, setTab] = useState(isManager ? "" : "APPROVED");
+  const isBuyer = can("PROCUREMENT");          // creates and manages purchase orders
+  const seesAll = can("MANAGER", "PROCUREMENT"); // Warehouse Staff only see orders on their way
+  const [tab, setTab] = useState(seesAll ? "" : "APPROVED");
   const [creating, setCreating] = useState(false);
   const list = useApi(() => api("inbound/purchase-orders/", {
     params: tab === "inspect" ? { awaiting_inspection: "true" } : { status: tab },
@@ -38,17 +39,17 @@ export default function PurchaseOrders() {
   return (
     <>
       <PageHeader code="Inbound" title="Purchase orders"
-        subtitle={isManager
+        subtitle={seesAll
           ? "Order from suppliers, follow deliveries, and see what arrived late, short or damaged."
           : "Orders on their way. Record each delivery when it arrives, then inspect it to put the accepted goods into stock."}
-        actions={isManager && <Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New purchase order</Button>} />
+        actions={isBuyer && <Button variant="accent" onClick={() => setCreating(true)}><Plus className="size-4" />New purchase order</Button>} />
 
       <div className={cx("grid gap-5", creating && "2xl:grid-cols-[minmax(0,1fr)_520px]")}>
         <Panel title="Orders" actions={
           <Segmented value={tab} onChange={setTab} options={[
-            ...(isManager ? [["", "All"], ["DRAFT", "Draft"]] : []),
+            ...(seesAll ? [["", "All"], ["DRAFT", "Draft"]] : []),
             ["APPROVED", "On order"], ["inspect", "To inspect"], ["PARTIAL", "Partial"], ["RECEIVED", "Received"],
-            ...(isManager ? [["CLOSED", "Closed short"]] : []),
+            ...(seesAll ? [["CLOSED", "Closed short"]] : []),
           ]} />}>
           <ErrorNote error={list.error} />
           {list.loading ? <Loading /> : (
@@ -201,7 +202,7 @@ export function PurchaseOrderDetail() {
   const arrived = allReceipts.find((r) => r.status === "ARRIVED");
   const open = ["APPROVED", "PARTIAL"].includes(p.status);
   const outstanding = p.lines.reduce((s, l) => s + l.quantity_outstanding, 0);
-  const manager = can("MANAGER");
+  const buyer = can("PROCUREMENT");
   const keeper = can("STOREKEEPER");
 
   return (
@@ -212,11 +213,11 @@ export function PurchaseOrderDetail() {
       <PageHeader code={`${p.supplier_code} · ${p.warehouse_code}`} title={`${p.number} · ${p.supplier_name}`}
         actions={<>
           <Pill tone={PO_TONE[p.status]} className="px-3.5 py-1.5 text-sm">{p.status_display}</Pill>
-          {manager && p.status === "DRAFT" && <Button variant="accent" disabled={busy} onClick={() => act("approve")}><Check className="size-4" />Approve and send</Button>}
-          {manager && (p.status === "DRAFT" || (p.status === "APPROVED" && !allReceipts.length)) && (
+          {buyer && p.status === "DRAFT" && <Button variant="accent" disabled={busy} onClick={() => act("approve")}><Check className="size-4" />Approve and send</Button>}
+          {buyer && (p.status === "DRAFT" || (p.status === "APPROVED" && !allReceipts.length)) && (
             <Button variant="ghost" disabled={busy} onClick={() => window.confirm("Cancel this purchase order?") && act("cancel")}><X className="size-4" />Cancel</Button>
           )}
-          {manager && open && allReceipts.length > 0 && !arrived && (
+          {buyer && open && allReceipts.length > 0 && !arrived && (
             <Button variant="ghost" disabled={busy} onClick={() => {
               const reason = window.prompt(`Close ${p.number} short? The ${fmt(outstanding)} outstanding units will no longer be expected.\nReason:`);
               if (reason !== null) act("close-short", { reason });
@@ -271,7 +272,7 @@ export function PurchaseOrderDetail() {
             </dl>
             {p.notes && <p className="mt-4 rounded-xl bg-field p-3 text-sm">{p.notes}</p>}
           </Panel>
-          {manager && <SupplierPerformance supplier={p.supplier} name={p.supplier_name} />}
+          {can("MANAGER", "PROCUREMENT") && <SupplierPerformance supplier={p.supplier} name={p.supplier_name} />}
         </div>
       </div>
     </>

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api, apiAll } from "../api";
 import { useAuth } from "../auth";
 import {
-  Button, ErrorNote, Field, Loading, PageHeader, Panel, Segmented, Table, cx, fmt, inputClass,
+  Button, ErrorNote, Field, Loading, PageHeader, Panel, Pill, Segmented, Table, cx, fmt, inputClass,
 } from "../components/ui";
 import { useApi } from "../useApi";
 import { useLiveReload } from "../live";
@@ -70,6 +70,8 @@ function StockTab() {
             { key: "lot_number", label: "Lot", render: (r) => r.lot_number
               ? <Link className="font-mono hover:text-accent" to={`/trace/${r.lot_number}`}>{r.lot_number}</Link> : "—" },
             { key: "expiry_date", label: "Expiry", render: (r) => r.expiry_date || "—" },
+            { key: "lot_condition", label: "Condition", render: (r) => r.lot
+              ? <LotCondition row={r} canEdit={can("STOREKEEPER")} onChange={reload} /> : "—" },
             { key: "quantity", label: "On hand", align: "right", render: (r) => fmt(r.quantity) },
           ]} />
       )}
@@ -110,6 +112,38 @@ function MovementsTab() {
         </>
       )}
     </Panel>
+  );
+}
+
+const CONDITIONS = [["GOOD", "Good", "low"], ["DAMAGED", "Damaged", "high"], ["QUARANTINE", "Quarantined", "medium"],
+                    ["EXPIRED", "Expired", "high"]];
+
+/** Lot condition pill; Warehouse Staff can change it (only Good lots are allocated to customer orders). */
+function LotCondition({ row, canEdit, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [, label, tone] = CONDITIONS.find((c) => c[0] === (row.lot_condition || "GOOD"));
+  if (!canEdit) return <Pill tone={tone}>{label}</Pill>;
+  async function change(condition) {
+    if (condition === row.lot_condition) return;
+    const note = condition === "GOOD" ? "" : window.prompt(`Why is lot ${row.lot_number} ${condition.toLowerCase()}?`);
+    if (note === null) return;
+    setBusy(true);
+    try {
+      await api(`inventory/lots/${row.lot}/set-condition/`, { method: "POST", body: { condition, note } });
+      onChange();
+    } catch (e) {
+      window.alert(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <select disabled={busy} value={row.lot_condition || "GOOD"} onChange={(e) => change(e.target.value)}
+            title="Only Good lots are allocated to customer orders"
+            className={cx("rounded-full border-0 px-2.5 py-0.5 text-xs font-semibold ring-1 ring-line outline-none",
+                          { low: "bg-low-soft text-low", high: "bg-high-soft text-high", medium: "bg-medium-soft text-medium" }[tone])}>
+      {CONDITIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
   );
 }
 
