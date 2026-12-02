@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
-from accounts.permissions import ReadAnyWriteRoles
+from accounts.permissions import HasRole, RoleMatrix
 from masterdata.models import Location, Product
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -15,7 +15,7 @@ from system import audit
 
 from .models import AdjustmentRequest, Lot, StockMovement
 from .serializers import (
-    AdjustmentRequestSerializer, LotSerializer, ReviewSerializer, StockBalanceSerializer, StockMovementSerializer,
+    AdjustmentRequestSerializer, ConditionSerializer, LotSerializer, ReviewSerializer, StockBalanceSerializer, StockMovementSerializer,
 )
 from .services import review_adjustment, stock_balances
 
@@ -25,7 +25,9 @@ Role = User.Role
 class LotViewSet(viewsets.ModelViewSet):
     queryset = Lot.objects.select_related("product", "supplier")
     serializer_class = LotSerializer
-    permission_classes = [ReadAnyWriteRoles.of(Role.STOREKEEPER)]
+    # Lots and their trace: operations roles read; Warehouse Staff create lots and set their condition.
+    permission_classes = [RoleMatrix.of(read=(Role.MANAGER, Role.STOREKEEPER, Role.DISPATCHER),
+                                        write=(Role.STOREKEEPER,))]
     filterset_fields = ["product", "supplier"]
     search_fields = ["lot_number", "product__sku"]
     lookup_value_regex = r"\d+"
@@ -46,6 +48,23 @@ class LotViewSet(viewsets.ModelViewSet):
             "movements": StockMovementSerializer(movements, many=True).data,
         })
 
+    @extend_schema(request=ConditionSerializer, responses=LotSerializer)
+    @action(detail=True, methods=["post"], url_path="set-condition")
+    def set_condition(self, request, pk=None):
+        """Warehouse Staff: mark a lot good, damaged, quarantined or expired (only good lots are allocated)."""
+        from django.utils import timezone
+
+        body = ConditionSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        lot = self.get_object()
+        old = lot.condition
+        lot.condition, lot.condition_note = body.validated_data["condition"], body.validated_data["note"]
+        lot.condition_updated_at, lot.condition_updated_by = timezone.now(), request.user
+        lot.save()
+        audit.log(request, audit.Action.UPDATE, lot,
+                  {"condition": {"from": old, "to": lot.condition}, "note": lot.condition_note})
+        return Response(LotSerializer(lot).data)
+
     @action(detail=False, url_path=r"by-number/(?P<lot_number>[^/]+)")
     def by_number(self, request, lot_number=None):
         """Look up a lot by the number in its QR code (accepts 'LOT:L-000001' or 'L-000001')."""
@@ -64,6 +83,7 @@ class StockMovementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
         "product", "lot", "from_location__warehouse", "to_location__warehouse", "user",
     )
     serializer_class = StockMovementSerializer
+    permission_classes = [RoleMatrix.of(read=(Role.MANAGER, Role.STOREKEEPER), write=(Role.STOREKEEPER, Role.DISPATCHER))]
     filterset_fields = ["movement_type", "product", "lot", "from_location", "to_location", "user"]
     search_fields = ["reference", "product__sku", "lot__lot_number"]
     ordering_fields = ["created_at"]
@@ -123,7 +143,7 @@ def _balance_rows(balances):
         rows.append({
             "product": p, "product_sku": products[p].sku, "product_name": products[p].name,
             "lot": lot_id, "lot_number": lot.lot_number if lot else None,
-            "expiry_date": lot.expiry_date if lot else None,
+            "expiry_date": lot.expiry_date if lot else None, "lot_condition": lot.condition if lot else None,
             "location": loc_id, "location_code": loc.code if loc else None,
             "warehouse_code": loc.warehouse.code if loc else None,
             "quantity": qty,
@@ -134,6 +154,8 @@ def _balance_rows(balances):
 
 class StockView(APIView):
     """Stock on hand, calculated from the ledger."""
+
+    permission_classes = [HasRole.of(Role.MANAGER, Role.STOREKEEPER)]
 
     @extend_schema(
         parameters=[
@@ -175,7 +197,7 @@ class AdjustmentRequestViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
 
     serializer_class = AdjustmentRequestSerializer
     filterset_fields = ["status", "product", "direction"]
-    permission_classes = [ReadAnyWriteRoles.of(Role.STOREKEEPER)]
+    permission_classes = [RoleMatrix.of(read=(Role.MANAGER, Role.STOREKEEPER), write=(Role.STOREKEEPER,))]
 
     def get_queryset(self):
         qs = AdjustmentRequest.objects.select_related(

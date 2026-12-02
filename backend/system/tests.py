@@ -48,20 +48,21 @@ class RoleFeatureTests(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(AuditLog.objects.filter(action="LOGIN", user=self.manager).exists())
 
-    def test_alerts_are_filtered_by_role(self):
+    def test_alerts_are_for_admin_and_manager_only(self):
         Alert.objects.create(tier="CRITICAL", kind="STOCKOUT_RISK", message="a", dedup_key="1")
         Alert.objects.create(tier="ADVISORY", kind="EXPIRING_LOT", message="b", dedup_key="2")
         Alert.objects.create(tier="WARNING", kind="SHIPMENT_LATE", message="c", dedup_key="3")
-        counts = {}
+        codes = {}
         for user in (self.admin, self.manager, self.keeper, self.dispatcher):
             self.client.force_authenticate(user)
-            counts[user.role] = self.client.get(reverse("alert-list")).data["count"]
-        self.assertEqual(counts, {"ADMIN": 3, "MANAGER": 3, "STOREKEEPER": 1, "DISPATCHER": 1})
+            r = self.client.get(reverse("alert-list"))
+            codes[user.role] = r.data["count"] if r.status_code == 200 else r.status_code
+        self.assertEqual(codes, {"ADMIN": 3, "MANAGER": 3, "STOREKEEPER": 403, "DISPATCHER": 403})
 
     def test_only_manager_resolves_alerts(self):
         alert = Alert.objects.create(tier="ADVISORY", kind="EXPIRING_LOT", message="b", dedup_key="2")
         self.client.force_authenticate(self.keeper)
-        self.assertEqual(self.client.post(reverse("alert-acknowledge", args=[alert.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse("alert-acknowledge", args=[alert.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse("alert-resolve", args=[alert.pk])).status_code, 403)
         self.client.force_authenticate(self.manager)
         self.assertEqual(self.client.post(reverse("alert-resolve", args=[alert.pk])).status_code, 200)

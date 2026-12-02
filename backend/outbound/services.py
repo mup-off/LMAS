@@ -37,7 +37,7 @@ def reserved_in_bins(product_ids=None):
 
 def reserved_for_orders(product_ids=None):
     """Units promised to customers but not yet dispatched (per product), for inventory position."""
-    qs = SOLine.objects.filter(sales_order__status__in=[SO.ALLOCATED, SO.PICKED])
+    qs = SOLine.objects.filter(sales_order__status__in=[SO.ALLOCATED, SO.PICKED, SO.PACKED])
     if product_ids is not None:
         qs = qs.filter(product_id__in=product_ids)
     return {r["product_id"]: r["q"] for r in qs.values("product_id").annotate(q=Sum("quantity"))}
@@ -66,11 +66,17 @@ def allocate(so, user):
 
     for line in lines:
         candidates = []
-        for (pid, lot_id, loc_id), qty in stock_balances(product=line.product, warehouse=so.warehouse).items():
+        balances = stock_balances(product=line.product, warehouse=so.warehouse)
+        lots = {lot.pk: lot for lot in line.product.lots.filter(pk__in=[k[1] for k in balances if k[1]])}
+        today = timezone.localdate()
+        for (pid, lot_id, loc_id), qty in balances.items():
+            lot = lots.get(lot_id)
+            # Never allocate damaged, quarantined or expired stock.
+            if lot and (lot.condition != lot.Condition.GOOD or (lot.expiry_date and lot.expiry_date < today)):
+                continue
             free = qty - reserved.get((pid, lot_id, loc_id), 0)
             if loc_id in bins and free > 0:
                 candidates.append((lot_id, loc_id, free))
-        lots = {lot.pk: lot for lot in line.product.lots.filter(pk__in=[c[0] for c in candidates if c[0]])}
 
         def sort_key(c):
             lot = lots.get(c[0])
@@ -160,10 +166,24 @@ def cancel_order(so, user):
 
 
 @transaction.atomic
-def create_shipment(so, user, carrier="", tracking_number="", vehicle=""):
+def pack(so, user, packages, package_weight_kg=None, packing_notes=""):
+    """Warehouse Staff pack a fully picked order; it then appears to Dispatch Staff as ready to ship."""
     so = SalesOrder.objects.select_for_update().get(pk=so.pk)
     if so.status != SO.PICKED:
-        raise ValidationError("Only fully picked orders can be shipped.")
+        raise ValidationError("Only fully picked orders can be packed.")
+    if not packages or packages < 1:
+        raise ValidationError("Enter the number of packages.")
+    so.status, so.packages, so.package_weight_kg = SO.PACKED, packages, package_weight_kg
+    so.packing_notes, so.packed_by, so.packed_at = packing_notes, user, timezone.now()
+    so.save()
+    return so
+
+
+@transaction.atomic
+def create_shipment(so, user, carrier="", tracking_number="", vehicle=""):
+    so = SalesOrder.objects.select_for_update().get(pk=so.pk)
+    if so.status != SO.PACKED:
+        raise ValidationError("Only packed orders can be shipped.")
     if hasattr(so, "shipment"):
         raise ValidationError(f"{so.number} already has shipment {so.shipment.number}.")
     return Shipment.objects.create(sales_order=so, carrier=carrier, tracking_number=tracking_number,

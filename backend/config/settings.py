@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "system",
     "inbound",
     "outbound",
+    "replenishment",
     "live",
 ]
 

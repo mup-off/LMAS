@@ -20,6 +20,7 @@ class WorkflowBase(APITestCase):
         self.manager = mk("man", password="pass12345!", role=User.Role.MANAGER)
         self.keeper = mk("kee", password="pass12345!", role=User.Role.STOREKEEPER)
         self.dispatcher = mk("dis", password="pass12345!", role=User.Role.DISPATCHER)
+        self.procurement = mk("pro", password="pass12345!", role=User.Role.PROCUREMENT)
         self.wh = Warehouse.objects.create(code="WH1", name="Main")
         self.dock = Location.objects.create(warehouse=self.wh, code="DOCK", kind=Location.Kind.RECEIVING)
         self.stage = Location.objects.create(warehouse=self.wh, code="STAGE", kind=Location.Kind.STAGING)
@@ -96,7 +97,17 @@ class OutboundTests(WorkflowBase):
         self.assertEqual(SalesOrder.objects.get().status, "PICKED")
         self.assertEqual(stock_on_hand(self.product, location=self.stage), 20)
 
-        # Dispatcher ships, dispatches, confirms delivery
+        # Warehouse Staff pack it; only packed orders can be shipped
+        r = self.as_(self.dispatcher).post(reverse("shipment-list"), {"sales_order": so["id"]})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.as_(self.dispatcher).post(reverse("salesorder-pack", args=[so["id"]]),
+                                                        {"packages": 2}).status_code, 403)
+        r = self.as_(self.keeper).post(reverse("salesorder-pack", args=[so["id"]]),
+                                       {"packages": 2, "package_weight_kg": "18.5"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual((r.data["status"], r.data["packages"]), ("PACKED", 2))
+
+        # Dispatch Staff ship, dispatch, confirm delivery
         self.assertEqual(self.as_(self.manager).post(reverse("shipment-list"), {"sales_order": so["id"]}).status_code, 403)
         r = self.as_(self.dispatcher).post(reverse("shipment-list"), {"sales_order": so["id"], "carrier": "Own truck"})
         self.assertEqual(r.status_code, 201, r.data)
@@ -128,7 +139,28 @@ class OutboundTests(WorkflowBase):
         pl = PickList.objects.get()
         self.as_(self.keeper).post(reverse("picklist-pick", args=[pl.pk]),
                                    {"line": pl.lines.get().pk, "scanned_code": "L1"})
+        self.as_(self.keeper).post(reverse("salesorder-pack", args=[so["id"]]), {"packages": 1})
         self.as_(self.dispatcher).post(reverse("shipment-list"), {"sales_order": so["id"]})
         r = self.as_(self.dispatcher).get(reverse("shipment-list"), {"late": "true"})
         self.assertEqual(r.data["count"], 1)
         self.assertEqual(Shipment.objects.get().days_late, 2)
+
+
+class ConditionTests(WorkflowBase):
+    def test_damaged_or_expired_lots_are_not_allocated(self):
+        from datetime import date, timedelta
+        good = self.put_lot("GOOD", 20, self.bin_a, expiry=date(2027, 6, 1))
+        damaged = self.put_lot("DMG", 50, self.bin_b, expiry=date(2027, 1, 1))
+        self.put_lot("OLD", 50, self.bin_b, expiry=date.today() - timedelta(days=1))
+        r = self.as_(self.manager).post(reverse("lot-set-condition", args=[damaged.pk]), {"condition": "DAMAGED"})
+        self.assertEqual(r.status_code, 403)  # only Warehouse Staff
+        r = self.as_(self.keeper).post(reverse("lot-set-condition", args=[damaged.pk]),
+                                       {"condition": "DAMAGED", "note": "Water damage"})
+        self.assertEqual(r.data["condition"], "DAMAGED")
+        so = self.as_(self.manager).post(reverse("salesorder-list"), {
+            "customer": self.customer.pk, "promised_date": str(date.today()),
+            "lines": [{"product": self.product.pk, "quantity": 30}]}, format="json").data
+        r = self.as_(self.manager).post(reverse("salesorder-allocate", args=[so["id"]]))
+        self.assertEqual(r.status_code, 400)  # only the 20 good units can be used
+        self.assertIn("20 of 30", r.data["detail"])
+        self.assertEqual(good.condition, "GOOD")

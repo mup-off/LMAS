@@ -32,7 +32,8 @@ class SalesOrder(Numbered):
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
         ALLOCATED = "ALLOCATED", "Allocated (picking)"
-        PICKED = "PICKED", "Picked (ready to ship)"
+        PICKED = "PICKED", "Picked (to pack)"
+        PACKED = "PACKED", "Packed (ready to ship)"
         SHIPPED = "SHIPPED", "Shipped"
         DELIVERED = "DELIVERED", "Delivered"
         CANCELLED = "CANCELLED", "Cancelled"
@@ -50,6 +51,13 @@ class SalesOrder(Numbered):
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Packing (Warehouse Staff, after picking)
+    packages = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Number of cartons or pallets")
+    package_weight_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    packing_notes = models.CharField(max_length=200, blank=True)
+    packed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="+")
+    packed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

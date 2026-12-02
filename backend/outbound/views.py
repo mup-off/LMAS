@@ -3,31 +3,20 @@ from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
 from accounts.models import User
-from accounts.permissions import HasRole
+from accounts.permissions import HasRole, RoleMatrix
 from system import audit
 
 from . import services
 from .models import PickLine, PickList, SalesOrder, Shipment, SOLine
 from .serializers import (
-    DeliverySerializer, PickListSerializer, PickRequestSerializer, PrioritySerializer, SalesOrderSerializer,
+    DeliverySerializer, PackSerializer, PickListSerializer, PickRequestSerializer, PrioritySerializer, SalesOrderSerializer,
     ShipmentSerializer,
 )
 
 Role = User.Role
-
-
-def read_roles_write_roles(read, write):
-    class Perm(BasePermission):
-        def has_permission(self, request, view):
-            user = request.user
-            if not (user and user.is_authenticated):
-                return False
-            return user.has_role(*(read if request.method in SAFE_METHODS else write))
-    return Perm
 
 
 def _error(exc):
@@ -38,8 +27,9 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
     """Managers create sales orders, set priority and allocate stock (FEFO) into a pick list."""
 
     serializer_class = SalesOrderSerializer
-    permission_classes = [read_roles_write_roles(
-        read=(Role.MANAGER, Role.STOREKEEPER, Role.DISPATCHER), write=(Role.MANAGER,))]
+    # Customer orders: the Logistics Manager creates and allocates them; Warehouse Staff and
+    # Dispatch Staff can view them (Warehouse Staff also record packing).
+    permission_classes = [RoleMatrix.of(read=(Role.MANAGER, Role.STOREKEEPER, Role.DISPATCHER), write=(Role.MANAGER,))]
     filterset_fields = ["status", "priority", "customer"]
     search_fields = ["number", "customer__code", "customer__name", "lines__product__sku"]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
@@ -76,6 +66,19 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
         audit.log(request, audit.Action.UPDATE, so, {"status": {"to": "CANCELLED"}})
         return Response(self.get_serializer(so).data)
 
+    @extend_schema(request=PackSerializer, responses=SalesOrderSerializer)
+    @action(detail=True, methods=["post"], permission_classes=[HasRole.of(Role.STOREKEEPER)])
+    def pack(self, request, pk=None):
+        """Warehouse Staff record packing of a fully picked order (number of packages, weight)."""
+        body = PackSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            so = services.pack(self.get_object(), request.user, **body.validated_data)
+        except DjangoValidationError as exc:
+            return _error(exc)
+        audit.log(request, audit.Action.UPDATE, so, {"status": {"to": "PACKED"}, "packages": so.packages})
+        return Response(self.get_serializer(so).data)
+
     @extend_schema(request=PrioritySerializer, responses=SalesOrderSerializer)
     @action(detail=True, methods=["post"], url_path="set-priority")
     def set_priority(self, request, pk=None):
@@ -94,7 +97,7 @@ class PickListViewSet(viewsets.ReadOnlyModelViewSet):
     """Pick lists. Storekeepers confirm each line by scanning the lot's QR code."""
 
     serializer_class = PickListSerializer
-    permission_classes = [HasRole.of(Role.MANAGER, Role.STOREKEEPER, Role.DISPATCHER)]
+    permission_classes = [HasRole.of(Role.MANAGER, Role.STOREKEEPER)]
     filterset_fields = ["status", "sales_order"]
 
     def get_queryset(self):
@@ -123,7 +126,7 @@ class ShipmentViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     """Dispatchers create shipments for picked orders, dispatch them and confirm delivery."""
 
     serializer_class = ShipmentSerializer
-    permission_classes = [read_roles_write_roles(read=(Role.MANAGER, Role.DISPATCHER), write=(Role.DISPATCHER,))]
+    permission_classes = [RoleMatrix.of(read=(Role.MANAGER, Role.DISPATCHER), write=(Role.DISPATCHER,))]
     filterset_fields = ["status", "sales_order__priority"]
     search_fields = ["number", "sales_order__number", "sales_order__customer__name", "tracking_number"]
     http_method_names = ["get", "post", "patch", "head", "options"]

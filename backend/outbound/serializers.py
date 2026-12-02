@@ -22,6 +22,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     created_by_username = serializers.CharField(source="created_by.username", read_only=True)
     warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all(), required=False)
+    packed_by_username = serializers.CharField(source="packed_by.username", read_only=True, default=None)
     pick_list = serializers.SerializerMethodField()
     shipment = serializers.SerializerMethodField()
 
@@ -29,8 +30,10 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         model = SalesOrder
         fields = ["id", "number", "customer", "customer_code", "customer_name", "warehouse", "priority", "status",
                   "status_display", "promised_date", "notes", "lines", "pick_list", "shipment",
+                  "packages", "package_weight_kg", "packing_notes", "packed_by_username", "packed_at",
                   "created_by_username", "created_at"]
-        read_only_fields = ["number", "status", "created_at"]
+        read_only_fields = ["number", "status", "created_at", "packages", "package_weight_kg", "packing_notes",
+                            "packed_at"]
 
     def get_pick_list(self, so):
         pl = next((p for p in so.pick_lists.all() if p.status != PickList.Status.CANCELLED), None)
@@ -156,3 +159,9 @@ class DeliverySerializer(serializers.Serializer):
 
 class PrioritySerializer(serializers.Serializer):
     priority = serializers.ChoiceField(choices=SalesOrder.Priority.choices)
+
+
+class PackSerializer(serializers.Serializer):
+    packages = serializers.IntegerField(min_value=1)
+    package_weight_kg = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True)
+    packing_notes = serializers.CharField(required=False, allow_blank=True, default="")

@@ -11,31 +11,20 @@ from .models import Alert
 from .serializers import AlertSerializer
 
 Role = User.Role
-K = Alert.Kind
-
-# What each role sees (Managers and Admins see every alert).
-ROLE_ALERT_FILTERS = {
-    Role.STOREKEEPER: {"tier": Alert.Tier.ADVISORY, "kind__in": [K.EXPIRING_LOT, K.SLOW_MOVING]},
-    Role.DISPATCHER: {"kind__in": [K.SHIPMENT_LATE]},
-}
-
 
 def visible_alerts(user):
-    qs = Alert.objects.all()
-    if user.has_role(Role.MANAGER):
-        return qs
-    filters = ROLE_ALERT_FILTERS.get(user.role)
-    return qs.filter(**filters) if filters else qs.none()
+    """Alerts are for the Admin and the Logistics Manager (see AlertViewSet.permission_classes)."""
+    return Alert.objects.all()
 
 
 class AlertViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """Alert inbox, sorted by priority, filtered to the alerts the user's role handles.
+    """Alert inbox for the Admin and the Logistics Manager, sorted by priority.
 
-    Alerts are created by the decision engine. Anyone who can see an alert can acknowledge it;
-    only Managers resolve them.
+    Alerts are created by the decision engine; Managers acknowledge and resolve them.
     """
 
     serializer_class = AlertSerializer
+    permission_classes = [IsManager]  # Admin and Logistics Manager
     filterset_fields = ["tier", "kind", "status", "product"]
     search_fields = ["message", "product__sku", "related_reference"]
     ordering_fields = ["priority_score", "created_at"]

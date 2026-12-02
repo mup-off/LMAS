@@ -19,12 +19,12 @@ class InboundWorkflowTests(WorkflowBase):
         body = {"supplier": self.supplier.pk, "lines": [{"product": self.product.pk, "quantity_ordered": qty}]}
         if expected:
             body["expected_date"] = str(expected)
-        r = self.as_(self.manager).post(reverse("purchaseorder-list"), body, format="json")
+        r = self.as_(self.procurement).post(reverse("purchaseorder-list"), body, format="json")
         self.assertEqual(r.status_code, 201, r.data)
         return r.data
 
     def approve(self, po):
-        r = self.as_(self.manager).post(reverse("purchaseorder-approve", args=[po["id"]]))
+        r = self.as_(self.procurement).post(reverse("purchaseorder-approve", args=[po["id"]]))
         self.assertEqual(r.status_code, 200, r.data)
         return r.data
 
@@ -74,10 +74,10 @@ class InboundWorkflowTests(WorkflowBase):
         self.assertEqual(stock_on_hand(self.product, location=self.dock), 480)
 
         # The 20 missing laptops stay outstanding until the Manager closes the PO short
-        po = self.as_(self.manager).get(reverse("purchaseorder-detail", args=[po["id"]])).data
+        po = self.as_(self.procurement).get(reverse("purchaseorder-detail", args=[po["id"]])).data
         self.assertEqual(po["status"], "PARTIAL")
         self.assertEqual(po["lines"][0]["quantity_outstanding"], 20)
-        r = self.as_(self.manager).post(reverse("purchaseorder-close-short", args=[po["id"]]),
+        r = self.as_(self.procurement).post(reverse("purchaseorder-close-short", args=[po["id"]]),
                                         {"reason": "Supplier out of stock"})
         self.assertEqual(r.data["status"], "CLOSED")
         self.assertEqual(r.data["lines"][0]["quantity_outstanding"], 0)
@@ -123,7 +123,7 @@ class InboundWorkflowTests(WorkflowBase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(self.as_(self.keeper).get(reverse("supplier-performance")).status_code, 403)
         # Cannot close short while a delivery waits for inspection
-        r = self.as_(self.manager).post(reverse("purchaseorder-close-short", args=[po["id"]]))
+        r = self.as_(self.procurement).post(reverse("purchaseorder-close-short", args=[po["id"]]))
         self.assertEqual(r.status_code, 400)
 
     def test_on_order_counts_only_accepted_units(self):
@@ -134,3 +134,24 @@ class InboundWorkflowTests(WorkflowBase):
         self.assertEqual(row()["on_order"], 100)  # arrived but not inspected: still on order, not in stock
         self.inspect(receipt, [{"line": receipt["lines"][0]["id"], "quantity_received": 60}])
         self.assertEqual((row()["on_order"], row()["stock_on_hand"]), (40, 60))
+
+
+class ProcurementRoleTests(WorkflowBase):
+    def test_manager_follows_but_does_not_create_purchase_orders(self):
+        body = {"supplier": self.supplier.pk, "lines": [{"product": self.product.pk, "quantity_ordered": 20}]}
+        self.assertEqual(self.as_(self.manager).post(reverse("purchaseorder-list"), body, format="json").status_code, 403)
+        self.assertEqual(self.as_(self.procurement).post(reverse("purchaseorder-list"), body, format="json").status_code, 201)
+        self.assertEqual(self.as_(self.manager).get(reverse("purchaseorder-list")).data["count"], 1)
+        self.assertEqual(self.as_(self.dispatcher).get(reverse("purchaseorder-list")).status_code, 403)
+
+    def test_procurement_manages_suppliers_but_not_products(self):
+        r = self.as_(self.procurement).post(reverse("supplier-list"), {"code": "SUP-9", "name": "New supplier"})
+        self.assertEqual(r.status_code, 201)
+        r = self.as_(self.procurement).post(reverse("product-list"), {"sku": "X-1", "name": "X", "category": "Food"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.as_(self.manager).post(reverse("supplier-list"), {"code": "SUP-8", "name": "N"}).status_code, 403)
+
+    def test_warehouse_staff_manage_locations(self):
+        body = {"warehouse": self.wh.pk, "code": "C-01", "kind": "STORAGE"}
+        self.assertEqual(self.as_(self.keeper).post(reverse("location-list"), body).status_code, 201)
+        self.assertEqual(self.as_(self.dispatcher).post(reverse("location-list"), {**body, "code": "C-02"}).status_code, 403)

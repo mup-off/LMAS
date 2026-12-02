@@ -32,8 +32,30 @@ class ReadAnyWriteRoles(HasRole):
         return super().has_permission(request, view)
 
 
+class RoleMatrix(BasePermission):
+    """Different roles for reading and writing: RoleMatrix.of(read=(...), write=(...))."""
+
+    read: tuple = ()
+    write: tuple = ()
+
+    @classmethod
+    def of(cls, read, write=()):
+        return type("RoleMatrix", (cls,), {"read": tuple(read), "write": tuple(write)})
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        return user.has_role(*(self.read if request.method in SAFE_METHODS else self.write))
+
+
 # Admin passes every role check (User.has_role), so it is not listed below.
+# Logistics Manager = MANAGER, Warehouse Staff = STOREKEEPER, Procurement Officer = PROCUREMENT,
+# Dispatch Staff = DISPATCHER.
 IsAdmin = HasRole.of(Role.ADMIN)
 IsManager = HasRole.of(Role.MANAGER)
+IsWarehouse = HasRole.of(Role.STOREKEEPER)
+IsProcurement = HasRole.of(Role.PROCUREMENT)
+IsDispatch = HasRole.of(Role.DISPATCHER)
 AdminWrite = ReadAnyWriteRoles.of(Role.ADMIN)
 ManagersWrite = ReadAnyWriteRoles.of(Role.MANAGER)

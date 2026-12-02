@@ -30,7 +30,8 @@ class LotSerializer(serializers.ModelSerializer):
     class Meta:
         model = Lot
         fields = ["id", "product", "product_sku", "lot_number", "supplier", "manufactured_date",
-                  "expiry_date", "qr_payload", "created_at"]
+                  "expiry_date", "condition", "condition_note", "condition_updated_at", "qr_payload", "created_at"]
+        read_only_fields = ["condition", "condition_note", "condition_updated_at"]
         extra_kwargs = {"lot_number": {"required": False}}
 
     def create(self, validated_data):
@@ -92,6 +93,7 @@ class StockBalanceSerializer(serializers.Serializer):
     lot = serializers.IntegerField(allow_null=True)
     lot_number = serializers.CharField(allow_null=True)
     expiry_date = serializers.DateField(allow_null=True)
+    lot_condition = serializers.CharField(allow_null=True)
     location = serializers.IntegerField(allow_null=True)
     location_code = serializers.CharField(allow_null=True)
     warehouse_code = serializers.CharField(allow_null=True)
@@ -122,4 +124,9 @@ class AdjustmentRequestSerializer(serializers.ModelSerializer):
 
 
 class ReviewSerializer(serializers.Serializer):
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ConditionSerializer(serializers.Serializer):
+    condition = serializers.ChoiceField(choices=Lot.Condition.choices)
     note = serializers.CharField(required=False, allow_blank=True, default="")

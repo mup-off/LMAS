@@ -4,10 +4,12 @@ from django.db import models
 
 class User(AbstractUser):
     class Role(models.TextChoices):
+        # Codes are stored in the database; the labels are what people see.
         ADMIN = "ADMIN", "Admin"
-        MANAGER = "MANAGER", "Manager"
-        STOREKEEPER = "STOREKEEPER", "Storekeeper"
-        DISPATCHER = "DISPATCHER", "Dispatcher"
+        MANAGER = "MANAGER", "Logistics Manager"
+        STOREKEEPER = "STOREKEEPER", "Warehouse Staff"
+        PROCUREMENT = "PROCUREMENT", "Procurement Officer"
+        DISPATCHER = "DISPATCHER", "Dispatch Staff"
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STOREKEEPER)
     phone = models.CharField(max_length=30, blank=True, help_text="Used for SMS on Critical alerts")

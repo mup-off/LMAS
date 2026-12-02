@@ -39,4 +39,7 @@ class Command(BaseCommand):
                 f"SS {r['policy']['safety_stock']}, ROP {r['policy']['reorder_point']}, "
                 f"Q {r['policy']['order_quantity']}, risk {r['risk']['risk_class']}"
             )
-        self.stdout.write(self.style.SUCCESS(f"Done: {ok} assessed, {failed} failed."))
+        from replenishment.services import generate
+        proposed = len(generate()) if ok else 0
+        self.stdout.write(self.style.SUCCESS(f"Done: {ok} assessed, {failed} failed, "
+                                             f"{proposed} replenishment recommendations proposed."))

@@ -9,11 +9,23 @@ from masterdata.models import Location, Product, Supplier
 class Lot(models.Model):
     """A batch of one product, identified by a QR code on its label."""
 
+    class Condition(models.TextChoices):
+        GOOD = "GOOD", "Good"
+        DAMAGED = "DAMAGED", "Damaged"
+        QUARANTINE = "QUARANTINE", "Quarantined (on hold)"
+        EXPIRED = "EXPIRED", "Expired"
+
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="lots")
     lot_number = models.CharField(max_length=50, unique=True)
     supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="lots")
     manufactured_date = models.DateField(null=True, blank=True)
     expiry_date = models.DateField(null=True, blank=True)
+    condition = models.CharField(max_length=10, choices=Condition.choices, default=Condition.GOOD, db_index=True,
+                                 help_text="Only GOOD lots can be allocated to customer orders")
+    condition_note = models.CharField(max_length=200, blank=True)
+    condition_updated_at = models.DateTimeField(null=True, blank=True)
+    condition_updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                             blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

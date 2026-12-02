@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
-from accounts.permissions import HasRole
+from accounts.permissions import HasRole, RoleMatrix
 from masterdata.models import Supplier
 from system import audit
 
@@ -18,18 +18,12 @@ from .serializers import (
 )
 
 Role = User.Role
-CanSeeInbound = HasRole.of(Role.MANAGER, Role.STOREKEEPER)
+# Purchase orders: Procurement Officer creates, approves, cancels and closes them; Warehouse Staff
+# see approved ones and record arrival and inspection; the Logistics Manager can follow them.
+POAccess = RoleMatrix.of(read=(Role.MANAGER, Role.STOREKEEPER, Role.PROCUREMENT), write=(Role.PROCUREMENT,))
+CanSeeInbound = HasRole.of(Role.MANAGER, Role.STOREKEEPER, Role.PROCUREMENT)
 WarehouseStaff = HasRole.of(Role.STOREKEEPER)
-Managers = HasRole.of(Role.MANAGER)
-
-
-class ManagerWritesInboundRead(HasRole):
-    """Managers (and Admin) create and change POs; Storekeepers can read them."""
-
-    def has_permission(self, request, view):
-        if request.method in ("GET", "HEAD", "OPTIONS"):
-            return CanSeeInbound().has_permission(request, view)
-        return bool(request.user and request.user.is_authenticated and request.user.has_role(Role.MANAGER))
+PerformanceReaders = HasRole.of(Role.MANAGER, Role.PROCUREMENT)
 
 
 def _error(exc):
@@ -37,10 +31,10 @@ def _error(exc):
 
 
 class PurchaseOrderViewSet(viewsets.ModelViewSet):
-    """Purchase orders. Managers create, approve, cancel and close short; Storekeepers record arrivals."""
+    """Purchase orders. Procurement creates, approves, cancels and closes short; Warehouse Staff record arrivals."""
 
     serializer_class = PurchaseOrderSerializer
-    permission_classes = [ManagerWritesInboundRead]
+    permission_classes = [POAccess]
     filterset_fields = ["status", "supplier"]
     search_fields = ["number", "supplier__code", "supplier__name", "lines__product__sku"]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
@@ -49,8 +43,8 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
         qs = PurchaseOrder.objects.select_related(
             "supplier", "warehouse", "created_by", "approved_by", "closed_by").prefetch_related(
             Prefetch("lines", queryset=POLine.objects.select_related("product")), "receipts")
-        # Storekeepers only need orders that are (or were) on their way.
-        if not self.request.user.has_role(Role.MANAGER):
+        # Warehouse Staff only need orders that are (or were) on their way.
+        if not self.request.user.has_role(Role.MANAGER, Role.PROCUREMENT):
             qs = qs.exclude(status__in=[PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.CANCELLED])
         if self.request.query_params.get("awaiting_inspection") == "true":
             qs = qs.filter(receipts__status=GoodsReceipt.Status.ARRIVED)
@@ -84,7 +78,7 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
     @extend_schema(request=CloseSerializer, responses=PurchaseOrderSerializer)
     @action(detail=True, methods=["post"], url_path="close-short")
     def close_short(self, request, pk=None):
-        """Manager accepts that the outstanding (missing or rejected) quantity will not arrive."""
+        """Procurement accepts that the outstanding (missing or rejected) quantity will not arrive."""
         body = CloseSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         return self._run(request, services.close_short, audit.Action.UPDATE, reason=body.validated_data["reason"])
@@ -134,7 +128,7 @@ class GoodsReceiptViewSet(viewsets.ReadOnlyModelViewSet):
 class SupplierPerformanceView(APIView):
     """On-time rate, average delay, lead time, fill rate and rejection rate per supplier."""
 
-    permission_classes = [Managers]
+    permission_classes = [PerformanceReaders]
 
     @extend_schema(parameters=[OpenApiParameter("supplier", int)], responses=dict)
     def get(self, request):

@@ -28,21 +28,24 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **opts):
-        if Product.objects.exists():
-            self.stdout.write(self.style.WARNING("Products already exist; demo data not loaded."))
-            return
-        rng = random.Random(42)
-
+        # One demo user per role (missing ones are added even when the rest of the data exists).
         users = {}
         for username, role in [("admin", User.Role.ADMIN), ("manager", User.Role.MANAGER),
-                               ("storekeeper", User.Role.STOREKEEPER), ("dispatcher", User.Role.DISPATCHER)]:
+                               ("storekeeper", User.Role.STOREKEEPER), ("procurement", User.Role.PROCUREMENT),
+                               ("dispatcher", User.Role.DISPATCHER)]:
             user, created = User.objects.get_or_create(username=username, defaults={"role": role})
             if created:
                 user.set_password(opts["password"])
                 if role == User.Role.ADMIN:
                     user.is_staff = user.is_superuser = True
                 user.save()
+                self.stdout.write(f"Created demo user {username} ({user.get_role_display()}).")
             users[role] = user
+
+        if Product.objects.exists():
+            self.stdout.write(self.style.WARNING("Products already exist; demo data not loaded."))
+            return
+        rng = random.Random(42)
 
         wh = Warehouse.objects.create(code="WH-01", name="Kigali Main Warehouse", address="Kigali")
         dock = Location.objects.create(warehouse=wh, code="DOCK", kind=Location.Kind.RECEIVING)
@@ -94,5 +97,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Demo data loaded: 30 products, 8 suppliers, {days} days of demand up to {end}. "
-            f"Users admin, manager, storekeeper, dispatcher (password: {opts['password']})."
+            f"Users admin, manager, storekeeper, procurement, dispatcher (password: {opts['password']})."
         ))

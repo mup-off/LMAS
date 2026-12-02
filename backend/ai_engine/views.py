@@ -213,7 +213,10 @@ class AssessView(APIView):
                 errors.append({"product": product.sku, "error": str(exc)})
             except registry.ModelNotAvailable as exc:
                 return Response({"detail": str(exc)}, status=503)
+        # Refresh replenishment proposals from the new results (Logistics Manager reviews them).
+        from replenishment.services import generate
+        proposed = len(generate()) if results else 0
         audit.log(request, audit.Action.RUN, object_type="ai_engine.Assessment",
-                  changes={"assessed": len(results), "failed": len(errors)})
+                  changes={"assessed": len(results), "failed": len(errors), "proposed": proposed})
         code = status.HTTP_200_OK if results or not errors else status.HTTP_400_BAD_REQUEST
-        return Response({"results": results, "errors": errors}, status=code)
+        return Response({"results": results, "errors": errors, "recommendations_created": proposed}, status=code)

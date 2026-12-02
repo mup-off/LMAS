@@ -98,7 +98,7 @@ class LedgerApiTests(LedgerTestBase):
         self.assertEqual(r.status_code, 400)
 
     def test_movements_cannot_be_edited_via_api(self):
-        self.client.force_authenticate(self.manager)
+        self.client.force_authenticate(self.keeper)
         m = self.move(T.RECEIVE, 10, to_location=self.dock)
         r = self.client.delete(reverse("stockmovement-detail", args=[m.pk]))
         self.assertEqual(r.status_code, 405)
@@ -126,7 +126,12 @@ class RolePermissionTests(LedgerTestBase):
 
     def test_manager_does_not_move_stock(self):
         r = self.post_movement(self.manager, "RECEIVE", to_location=self.dock.pk)
-        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.status_code, 403)
+
+    def test_dispatch_staff_cannot_see_stock(self):
+        self.client.force_authenticate(self.dispatcher)
+        self.assertEqual(self.client.get(reverse("stock")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("stockmovement-list")).status_code, 403)
 
     def test_storekeeper_cannot_dispatch_and_dispatcher_cannot_pick(self):
         self.move(T.RECEIVE, 10, to_location=self.stage)
